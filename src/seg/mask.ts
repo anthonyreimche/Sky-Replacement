@@ -1,0 +1,214 @@
+// Sky Replacement, a Safelight extension (GPL-3.0-or-later).
+// A photo's sky and water masks: 0 to 1 per texel, rows from the top of the
+// decoded source, as the source lies in the stage's passes. Here they are
+// read from the model's answer, refined against the photo, kept with the
+// photo and packed for the GPU.
+
+import type { StageTextureData } from "../safelight";
+
+export interface SkyMask {
+  width: number;
+  height: number;
+  sky: Float32Array;
+  water: Float32Array;
+}
+
+/** The longest edge a mask is kept at. */
+export const MAX_MASK_EDGE = 1024;
+
+/** ADE20K's sky class, as the model numbers its outputs (0-based). */
+export const SKY_CLASS = 2;
+/** ADE20K's water, sea, river, swimming pool and lake. */
+export const WATER_CLASSES: readonly number[] = [21, 26, 60, 109, 128];
+
+export function maskSize(width: number, height: number): { width: number; height: number } {
+  const scale = Math.min(1, MAX_MASK_EDGE / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** The share of sky, and of all the water classes together, in each pixel of
+ *  the model's answer: `classes` planes of `plane` logits each. */
+export function probabilities(logits: ArrayLike<number>, classes: number, plane: number): { sky: Float32Array; water: Float32Array } {
+  const sky = new Float32Array(plane);
+  const water = new Float32Array(plane);
+  for (let i = 0; i < plane; i++) {
+    let max = -Infinity;
+    for (let c = 0; c < classes; c++) max = Math.max(max, logits[c * plane + i]);
+    let sum = 0;
+    for (let c = 0; c < classes; c++) sum += Math.exp(logits[c * plane + i] - max);
+    sky[i] = Math.exp(logits[SKY_CLASS * plane + i] - max) / sum;
+    let w = 0;
+    for (const c of WATER_CLASSES) w += Math.exp(logits[c * plane + i] - max);
+    water[i] = Math.min(1, w / sum);
+  }
+  return { sky, water };
+}
+
+/** `data` (`width` × `height`) resampled to `w` × `h`, bilinear, texel centres aligned. */
+export function resample(data: Float32Array, width: number, height: number, w: number, h: number): Float32Array {
+  const out = new Float32Array(w * h);
+  const sx = width / w;
+  const sy = height / h;
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(height - 1, Math.max(0, (y + 0.5) * sy - 0.5));
+    const y0 = Math.floor(fy);
+    const y1 = Math.min(height - 1, y0 + 1);
+    const ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(width - 1, Math.max(0, (x + 0.5) * sx - 0.5));
+      const x0 = Math.floor(fx);
+      const x1 = Math.min(width - 1, x0 + 1);
+      const tx = fx - x0;
+      const a = data[y0 * width + x0] * (1 - tx) + data[y0 * width + x1] * tx;
+      const b = data[y1 * width + x0] * (1 - tx) + data[y1 * width + x1] * tx;
+      out[y * w + x] = a * (1 - ty) + b * ty;
+    }
+  }
+  return out;
+}
+
+/** The mean of `data` over the (2r+1)² box around each texel, the box cut at
+ *  the frame's edges. */
+function boxMean(data: Float32Array, w: number, h: number, r: number): Float32Array {
+  const sat = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += data[y * w + x];
+      sat[(y + 1) * (w + 1) + x + 1] = sat[y * (w + 1) + x + 1] + row;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - r);
+    const y1 = Math.min(h, y + r + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - r);
+      const x1 = Math.min(w, x + r + 1);
+      const s = sat[y1 * (w + 1) + x1] - sat[y0 * (w + 1) + x1] - sat[y1 * (w + 1) + x0] + sat[y0 * (w + 1) + x0];
+      out[y * w + x] = s / ((x1 - x0) * (y1 - y0));
+    }
+  }
+  return out;
+}
+
+/** He, Sun and Tang's guided filter with a grey guide: `p` smoothed where the
+ *  guide is flat and its edges moved onto the guide's. */
+export function guidedFilter(guide: Float32Array, p: Float32Array, w: number, h: number, r: number, eps: number): Float32Array {
+  const n = w * h;
+  const ip = new Float32Array(n);
+  const ii = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    ip[i] = guide[i] * p[i];
+    ii[i] = guide[i] * guide[i];
+  }
+  const meanI = boxMean(guide, w, h, r);
+  const meanP = boxMean(p, w, h, r);
+  const corrIp = boxMean(ip, w, h, r);
+  const corrIi = boxMean(ii, w, h, r);
+  const a = new Float32Array(n);
+  const b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const varI = corrIi[i] - meanI[i] * meanI[i];
+    const covIp = corrIp[i] - meanI[i] * meanP[i];
+    a[i] = covIp / (varI + eps);
+    b[i] = meanP[i] - a[i] * meanI[i];
+  }
+  const meanA = boxMean(a, w, h, r);
+  const meanB = boxMean(b, w, h, r);
+  const q = new Float32Array(n);
+  for (let i = 0; i < n; i++) q[i] = meanA[i] * guide[i] + meanB[i];
+  return q;
+}
+
+/** The luma of 8-bit sRGB-coded RGBA rows, 0 to 1, for a guide. */
+export function greyOf(rgba: ArrayLike<number>, n: number): Float32Array {
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = (0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2]) / 255;
+  return out;
+}
+
+/** The guided filter's radius, in mask texels, and its regularisation. */
+export const GUIDE_RADIUS = 6;
+export const GUIDE_EPS = 4e-4;
+
+/** The model's sky and water shares (`mw` × `mh`) as the mask of a photo
+ *  whose `pixels` (8-bit RGBA, the mask's size) guide the edges. */
+export function refineMask(raw: { sky: Float32Array; water: Float32Array }, mw: number, mh: number, pixels: { data: ArrayLike<number>; width: number; height: number }): SkyMask {
+  const { width, height } = pixels;
+  const guide = greyOf(pixels.data, width * height);
+  const clamp01 = (d: Float32Array) => d.map((v) => Math.min(1, Math.max(0, v)));
+  const fit = (d: Float32Array) => clamp01(guidedFilter(guide, resample(d, mw, mh, width, height), width, height, GUIDE_RADIUS, GUIDE_EPS));
+  return { width, height, sky: fit(raw.sky), water: fit(raw.water) };
+}
+
+// Kept with the photo (api.develop.putPhotoData), so reopening or exporting
+// it needs no second detection. Layout, little-endian: "SKM1", width and
+// height (u16 each), a hash of the source it was made from (u32: a rotated or
+// replaced file reads as no mask), a reserved u32, then the sky and the water
+// as u8 planes, rows from the top.
+
+export const MASK_DATA_KEY = "sky-mask";
+const MAGIC = 0x314d4b53;
+const HEADER = 16;
+
+/** A short hash of `text` (FNV-1a), for naming what it describes. */
+export function hash32(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
+
+export function encodeMask(mask: SkyMask, sourceKey: string): Uint8Array {
+  const n = mask.width * mask.height;
+  const bytes = new Uint8Array(HEADER + 2 * n);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, MAGIC, true);
+  view.setUint16(4, mask.width, true);
+  view.setUint16(6, mask.height, true);
+  view.setUint32(8, hash32(sourceKey), true);
+  for (let i = 0; i < n; i++) {
+    bytes[HEADER + i] = byte(mask.sky[i]);
+    bytes[HEADER + n + i] = byte(mask.water[i]);
+  }
+  return bytes;
+}
+
+/** The mask kept in `bytes`, or null when it isn't one, or was made from
+ *  another source than `sourceKey`. */
+export function decodeMask(bytes: Uint8Array | null, sourceKey: string): SkyMask | null {
+  if (!bytes || bytes.byteLength < HEADER) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0, true) !== MAGIC || view.getUint32(8, true) !== hash32(sourceKey)) return null;
+  const width = view.getUint16(4, true);
+  const height = view.getUint16(6, true);
+  const n = width * height;
+  if (n === 0 || bytes.byteLength !== HEADER + 2 * n) return null;
+  const sky = new Float32Array(n);
+  const water = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    sky[i] = bytes[HEADER + i] / 255;
+    water[i] = bytes[HEADER + n + i] / 255;
+  }
+  return { width, height, sky, water };
+}
+
+/** Alpha of every mask texel: the opaque black core draws for a variant it
+ *  holds no data for reads as no mask. */
+export const MASK_PRESENT_ALPHA = 128;
+
+export function maskTexture(mask: SkyMask, version: number): StageTextureData {
+  const n = mask.width * mask.height;
+  const data = new Uint8Array(4 * n);
+  for (let i = 0; i < n; i++) {
+    data[4 * i] = byte(mask.sky[i]);
+    data[4 * i + 1] = byte(mask.water[i]);
+    data[4 * i + 3] = MASK_PRESENT_ALPHA;
+  }
+  return { data, width: mask.width, height: mask.height, format: "rgba8", version };
+}

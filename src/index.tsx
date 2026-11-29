@@ -1,0 +1,121 @@
+// Sky Replacement, a Safelight extension (GPL-3.0-or-later).
+//
+// Swaps the sky for one from the person's library: each photo's sky and
+// water are found once (PP-MobileSeg, run in the window on WebAssembly),
+// fixed by hand where needed, and handed to a GPU stage that places the new
+// sky on the horizon, carries it into reflections and relights the rest of
+// the scene. Registers the stage (stage.ts), the mask and sky providers
+// (controller.ts) and the Develop panel.
+
+import { attach, checkModel, detach, setShowMask, setTool } from "./actions";
+import { SkyController, type ControllerHost } from "./controller";
+import { windowCodec } from "./library/codec";
+import { SkyLibrary, type SkyRecord } from "./library/library";
+import { SkyOverlay } from "./Overlay";
+import { SkyPanel } from "./Panel";
+import { EXT_ID, MASK_TEXTURE, PARAM, SKY_TEXTURE, STAGE_ID, clearedPatch } from "./params";
+import { api, initRuntime } from "./rt";
+import type { DevelopState, SafelightAPI } from "./safelight";
+import { MODELS, SKIES, indexedDbStore, memoryStore, modelStore, type KeyValueStore } from "./seg/store";
+import { skyStage } from "./stage";
+import { resetUi, ui } from "./store";
+
+export const PANEL_ID = `${EXT_ID}.panel`;
+
+/** The edge of the "mask" capture the old sky's colour is read from. */
+const CAPTURE_EDGE = 512;
+
+let running: SkyController | null = null;
+let stopWatching: (() => void)[] = [];
+
+export function hostFor(host: SafelightAPI): ControllerHost {
+  const dev = () => host.stores.useDevelopStore.getState();
+  return {
+    photo: (id) => host.stores.useCatalogStore.getState().photos.find((p) => p.id === id),
+    openPhotoId: () => dev().photoId,
+    openBag: () => dev().paramBag,
+    setBag: (patch) => dev().setDynParams(patch),
+    commit: (label) => dev().commitEdit(label),
+    sourcePixels: () => host.develop.sourcePixels(),
+    savedBag: async (id) => {
+      const edit = await host.catalog.getEditState(id);
+      return edit ? (edit.stack[edit.currentIndex]?.paramBag ?? {}) : null;
+    },
+    photoData: (key, id) => host.develop.getPhotoData(key, id),
+    putOpenPhotoData: (key, data) => host.develop.putPhotoData(key, data),
+    setMaskTexture: (id, data) => host.setStageTexture(STAGE_ID, MASK_TEXTURE, data, id),
+    maskInputKey: () => host.develop.maskInputKey(),
+    captureMask: async () => {
+      const frame = await host.develop.captureFloatFrame(dev().params, { point: "mask", maxEdge: CAPTURE_EDGE });
+      return frame ? { data: frame.data, width: frame.width, height: frame.height } : null;
+    },
+    network: host.network,
+  };
+}
+
+function stores(): { models: KeyValueStore<ArrayBuffer>; skies: KeyValueStore<SkyRecord> } {
+  if (typeof indexedDB === "undefined") return { models: memoryStore(), skies: memoryStore() };
+  return { models: indexedDbStore(MODELS), skies: indexedDbStore(SKIES) };
+}
+
+function reset(): void {
+  const dev = api.stores.useDevelopStore.getState();
+  dev.setDynParams(clearedPatch());
+  void dev.commitEdit("Sky Replacement reset");
+}
+
+export function activate(host: SafelightAPI): void {
+  initRuntime(host);
+  running?.dispose();
+  const kept = stores();
+  const library = new SkyLibrary(kept.skies, windowCodec);
+  running = new SkyController(hostFor(host), modelStore(kept.models), library);
+  attach(running, SkyOverlay);
+  host.registerProcessingStage(skyStage());
+  host.setStageTextureProvider(STAGE_ID, MASK_TEXTURE, running.provideMask);
+  host.setStageTextureProvider(STAGE_ID, SKY_TEXTURE, running.provideSky);
+  host.registerPanel({
+    id: PANEL_ID,
+    title: "Sky Replacement",
+    component: SkyPanel,
+    defaultDock: { module: "develop", direction: "right", width: 280 },
+    modules: ["develop"],
+    onReset: reset,
+  });
+  void checkModel().catch(() => undefined);
+  for (const stop of stopWatching) stop();
+  const c = running;
+  const sync = () => void c.syncOpen();
+  const values = () => void c.refreshValues();
+  const committed = (s: DevelopState, prev: DevelopState) => s.history !== prev.history || s.historyIndex !== prev.historyIndex;
+  stopWatching = [
+    host.stores.useDevelopStore.subscribe((s, prev) => {
+      if (s.photoId !== prev.photoId) return values();
+      if (s.paramBag[PARAM.strokes] !== prev.paramBag[PARAM.strokes] || s.paramBag[PARAM.sky] !== prev.paramBag[PARAM.sky]) sync();
+      if (committed(s, prev)) values();
+    }),
+    host.develop.onSourcePixels(values),
+    // Core holds what it was given for a photo until let go of: a photo whose
+    // edit changed outside Develop (Paste Settings, Sync) is asked for again.
+    host.events.onBroadcast((m) => {
+      const id = m.type === "edit-update" ? m.payload.photoId : null;
+      if (id && id !== host.stores.useDevelopStore.getState().photoId) host.dropStageTextureVariants(STAGE_ID, MASK_TEXTURE, id);
+    }),
+    // A sky removed from the library (or added again) is read anew.
+    library.onChange(() => host.dropStageTextureVariants(STAGE_ID, SKY_TEXTURE)),
+    c.onError((error) => ui().setState({ error })),
+  ];
+  values();
+}
+
+/** The host sweeps the stage, its providers and the panel after every deactivate. */
+export function deactivate(): void {
+  for (const stop of stopWatching) stop();
+  stopWatching = [];
+  setTool("none");
+  setShowMask(false);
+  running?.dispose();
+  running = null;
+  detach();
+  resetUi();
+}

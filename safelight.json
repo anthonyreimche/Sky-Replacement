@@ -1,0 +1,31 @@
+{
+  "id": "sky-replacement",
+  "name": "Sky Replacement",
+  "version": "1.0.0",
+  "description": "Swap the sky for one from your own library. Sky Replacement finds the sky and any water in the photo, places the new sky on the horizon, carries it into reflections, and relights the rest of the scene toward the new sky's brightness and colour. Fix the edge with Edge, Feather and a brush where the detection is wrong.",
+  "author": "Anthony Reimche",
+  "main": "dist/index.js",
+  "license": "GPL-3.0-or-later",
+  "categories": [
+    "look"
+  ],
+  "keywords": [
+    "sky replacement",
+    "sky swap",
+    "sky",
+    "reflection",
+    "water",
+    "relight",
+    "landscape",
+    "segmentation"
+  ],
+  "repository": "anthonyreimche/Sky-Replacement",
+  "minAppVersion": "3.2.8",
+  "permissions": {
+    "network": [
+      "https://huggingface.co",
+      "https://*.hf.co"
+    ],
+    "reason": "Downloads the sky model (PP-MobileSeg, about 24 MB) once, the first time you choose Detect sky."
+  }
+}
