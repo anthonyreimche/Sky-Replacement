@@ -1,7 +1,7 @@
 {
   "name": "safelight-sky-replacement",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Sky Replacement extension for Safelight: swap the sky for one from your own library, with reflections in water and the scene relit to match.",
   "type": "module",
   "scripts": {

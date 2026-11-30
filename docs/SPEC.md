@@ -116,7 +116,28 @@ photo's edges by a grey guided filter (r 6, eps 4e-4).
 - Export checked the same day after an app restart (photo closed): a full-size
   JPEG (5496 × 3672) matches Develop, with the sky, reflection, relight and the
   brushed-out water, and a clean ridge edge at 1:1.
-- Not checked: Paste Settings onto another photo.
+- 1.0.1, checked in the app the same day:
+  - Paste Settings onto a church photo. Before it was opened, its thumbnail
+    kept its own sky and its export stopped with the "open it in Develop"
+    note. Opening it found its sky; its thumbnail and export then matched.
+  - A Remove sky stroke pasted from another photo is left out on the target
+    (no hole, no Clear).
+  - With no model kept, a pasted photo offers Detect sky, which downloads the
+    model and finds the sky.
+  - Tiled detection keeps a harbour lighthouse whole; 1.0.0 had let half the
+    new clouds through its column.
+
+## 1.0.1
+
+- Detection over tiles: the whole photo at 512 px, then overlapping 512 px
+  tiles at the mask's size, blended with feathered weights. The whole-photo
+  pass, widened by 2.4 % of the square, caps what a tile may call sky or water.
+  The edges are refined by a colour guided filter (gold stone against a pale
+  sky has the same luma). Kept masks are now "SKM2": a 1.0.0 mask reads as none
+  and is found again. Detection is about 5 s on one thread (7 model runs).
+- Strokes are stamped with a hash of the photo's source when painted, and only
+  that photo's strokes are applied. Unstamped strokes (from 1.0.0) still apply.
+- Detect sky shows whenever the photo has no mask, a pasted sky included.
 
 ## Later
 

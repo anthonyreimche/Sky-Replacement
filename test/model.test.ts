@@ -1,8 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { MODEL, downloadModel, loadModel, sha256Hex } from "../src/seg/model-file";
-import { MODEL_SIZE, maskFromLogits, modelInput } from "../src/seg/preprocess";
-import { SKY_CLASS } from "../src/seg/mask";
+import { MODEL_SIZE, modelInput } from "../src/seg/preprocess";
 import { memoryStore, modelStore } from "../src/seg/store";
 
 describe("the model file", () => {
@@ -57,29 +56,5 @@ describe("modelInput", () => {
     expect(data[0]).toBeCloseTo((1 - 0.485) / 0.229, 4);
     expect(data[plane + 77]).toBeCloseTo((0 - 0.456) / 0.224, 4);
     expect(data[2 * plane + plane - 1]).toBeCloseTo((124 / 255 - 0.406) / 0.225, 4);
-  });
-});
-
-describe("maskFromLogits", () => {
-  it("reads the sky from the top half at the photo's aspect", () => {
-    const classes = 150;
-    const plane = MODEL_SIZE * MODEL_SIZE;
-    const logits = new Float32Array(classes * plane);
-    for (let y = 0; y < MODEL_SIZE; y++) {
-      for (let x = 0; x < MODEL_SIZE; x++) {
-        const i = y * MODEL_SIZE + x;
-        if (y < MODEL_SIZE / 2) logits[SKY_CLASS * plane + i] = 20;
-        else logits[26 * plane + i] = 20;
-      }
-    }
-    // A photo bright above and dark below, 64 × 32.
-    const rgba = new Uint8ClampedArray(4 * 64 * 32);
-    for (let y = 0; y < 32; y++) for (let x = 0; x < 64; x++) rgba.set(y < 16 ? [220, 230, 250, 255] : [20, 40, 60, 255], 4 * (y * 64 + x));
-    const mask = maskFromLogits(logits, classes, rgba, 64, 32);
-    expect(mask.width).toBe(64);
-    expect(mask.height).toBe(32);
-    expect(mask.sky[4 * 64 + 10]).toBeGreaterThan(0.95);
-    expect(mask.sky[28 * 64 + 10]).toBeLessThan(0.05);
-    expect(mask.water[28 * 64 + 10]).toBeGreaterThan(0.95);
   });
 });

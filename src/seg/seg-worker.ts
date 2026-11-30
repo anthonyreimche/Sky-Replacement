@@ -7,7 +7,7 @@
 // the window ends this worker and starts another (estimator.ts).
 
 import type * as Ort from "onnxruntime-web";
-import { MODEL_SIZE, maskFromLogits, modelInput } from "./preprocess";
+import { MODEL_SIZE, detectMask, type ModelRun } from "./preprocess";
 import type { WorkerReply, WorkerRequest } from "./worker-protocol";
 
 let ort: typeof Ort | null = null;
@@ -26,13 +26,15 @@ async function open(request: Extract<WorkerRequest, { kind: "init" }>): Promise<
 }
 
 async function run(request: Extract<WorkerRequest, { kind: "run" }>): Promise<void> {
-  if (!ort || !session) throw new Error("the sky model isn't loaded");
-  const input = new ort.Tensor("float32", modelInput(request.rgba, request.width, request.height), [1, 3, MODEL_SIZE, MODEL_SIZE]);
-  const out = await session.run({ [session.inputNames[0]]: input });
-  const logits = out[session.outputNames[0]];
-  const classes = logits.dims[1];
-  const mask = maskFromLogits(logits.data as Float32Array, classes, request.rgba, request.width, request.height);
-  logits.dispose();
+  const runtime = ort;
+  const model = session;
+  if (!runtime || !model) throw new Error("the sky model isn't loaded");
+  const runModel: ModelRun = async (input) => {
+    const out = await model.run({ [model.inputNames[0]]: new runtime.Tensor("float32", input, [1, 3, MODEL_SIZE, MODEL_SIZE]) });
+    const logits = out[model.outputNames[0]];
+    return { logits: logits.data as Float32Array, classes: logits.dims[1] };
+  };
+  const mask = await detectMask(runModel, request.rgba, request.width, request.height);
   reply({ kind: "mask", id: request.id, width: mask.width, height: mask.height, sky: mask.sky, water: mask.water }, [mask.sky.buffer, mask.water.buffer]);
 }
 

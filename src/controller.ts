@@ -19,7 +19,7 @@ import { skyTexture } from "./library/texture";
 import { newSkyMean, oldSkyMean, type FloatPixels } from "./means";
 import { PARAM, START_AMOUNT, readParams, readVec4, skyOf, type Vec4 } from "./params";
 import { WorkerEstimator, type Pixels, type SkyEstimator } from "./seg/estimator";
-import { MASK_DATA_KEY, decodeMask, encodeMask, maskTexture, type SkyMask } from "./seg/mask";
+import { MASK_DATA_KEY, decodeMask, encodeMask, hash32, maskTexture, type SkyMask } from "./seg/mask";
 import { MODEL, downloadModel, loadModel } from "./seg/model-file";
 import type { ModelStore } from "./seg/store";
 import { applyStrokes, readStrokes, type MaskStroke } from "./seg/strokes";
@@ -54,6 +54,17 @@ export interface ControllerHost {
 
 export function sourceKeyOf(photo: PhotoRecord): string {
   return `${photo.copyOf ?? photo.id}|${photo.relPath}|${photo.fileSize}|${photo.rotation ?? 0}`;
+}
+
+/** What a stroke is marked with: the source of the photo it was painted on. */
+export const sourceHashOf = (photo: PhotoRecord): number => hash32(sourceKeyOf(photo));
+
+/** The strokes in `bag` painted on `photo` (a virtual copy shares its
+ *  original's source), or not marked at all. Strokes pasted from another
+ *  photo are left out: they were painted on another picture. */
+export function strokesOf(bag: Bag | null | undefined, photo: PhotoRecord): MaskStroke[] {
+  const src = sourceHashOf(photo);
+  return readStrokes(bag?.[PARAM.strokes]).filter((s) => s.src === undefined || s.src === src);
 }
 
 export const NO_MASK_YET = "Sky Replacement hasn't found this photo's sky yet: open it in Develop to detect it.";
@@ -197,7 +208,7 @@ export class SkyController {
       if (this.wantsSky(bag)) throw new Error(NO_MASK_YET);
       return null;
     }
-    return maskTexture(applyStrokes(base, readStrokes(bag?.[PARAM.strokes])), 1);
+    return maskTexture(applyStrokes(base, strokesOf(bag, photo)), 1);
   };
 
   private skyAt(id: string, maxEdge?: number): Promise<Rgba | null> {
@@ -263,7 +274,7 @@ export class SkyController {
       this.clearShown();
       return;
     }
-    const strokes = readStrokes(bag[PARAM.strokes]);
+    const strokes = strokesOf(bag, photo);
     const sig = `${sourceKeyOf(photo)}|${JSON.stringify(strokes)}`;
     this.keep(photo, base);
     if (this.shown?.sig === sig && this.shown.photoId === photo.id) return;
@@ -303,6 +314,13 @@ export class SkyController {
     await this.syncOpen();
   }
 
+  /** The open photo's own strokes in `bag`, for the panel. */
+  ownStrokes(bag: Bag): MaskStroke[] {
+    const id = this.host.openPhotoId();
+    const photo = id ? this.host.photo(id) : undefined;
+    return photo ? strokesOf(bag, photo) : [];
+  }
+
   /** The open photo's mask as drawn (strokes laid over), once known. */
   openMask(): SkyMask | null {
     return this.shown && this.shown.photoId === this.host.openPhotoId() ? this.shown.mask : null;
@@ -330,8 +348,10 @@ export class SkyController {
 
   /** Writes the open photo's strokes; ends the undo step when `commit` is given. */
   async paint(strokes: MaskStroke[], commit?: string): Promise<void> {
-    this.openPhoto();
-    this.host.setBag({ [PARAM.strokes]: strokes.length > 0 ? strokes : undefined });
+    const photo = this.openPhoto();
+    const src = sourceHashOf(photo);
+    const own = strokes.filter((s) => s.src === undefined || s.src === src).map((s) => (s.src === undefined ? { ...s, src } : s));
+    this.host.setBag({ [PARAM.strokes]: own.length > 0 ? own : undefined });
     await this.syncOpen();
     if (commit) {
       await this.host.commit(commit);

@@ -31,15 +31,29 @@ export function maskSize(width: number, height: number): { width: number; height
 export function probabilities(logits: ArrayLike<number>, classes: number, plane: number): { sky: Float32Array; water: Float32Array } {
   const sky = new Float32Array(plane);
   const water = new Float32Array(plane);
+  // The logits lie class by class, so each loop runs along a class's plane,
+  // in memory order. A class more than SKIP below the pixel's leader adds
+  // under 2e-9 to the sum: its exp is left out.
+  const SKIP = 20;
+  const max = new Float32Array(plane).fill(-Infinity);
+  for (let c = 0; c < classes; c++) {
+    const o = c * plane;
+    for (let i = 0; i < plane; i++) if (logits[o + i] > max[i]) max[i] = logits[o + i];
+  }
+  const sum = new Float32Array(plane);
+  const add = (into: Float32Array, c: number) => {
+    const o = c * plane;
+    for (let i = 0; i < plane; i++) {
+      const d = logits[o + i] - max[i];
+      if (d > -SKIP) into[i] += Math.exp(d);
+    }
+  };
+  for (let c = 0; c < classes; c++) add(sum, c);
+  add(sky, SKY_CLASS);
+  for (const c of WATER_CLASSES) add(water, c);
   for (let i = 0; i < plane; i++) {
-    let max = -Infinity;
-    for (let c = 0; c < classes; c++) max = Math.max(max, logits[c * plane + i]);
-    let sum = 0;
-    for (let c = 0; c < classes; c++) sum += Math.exp(logits[c * plane + i] - max);
-    sky[i] = Math.exp(logits[SKY_CLASS * plane + i] - max) / sum;
-    let w = 0;
-    for (const c of WATER_CLASSES) w += Math.exp(logits[c * plane + i] - max);
-    water[i] = Math.min(1, w / sum);
+    sky[i] /= sum[i];
+    water[i] = Math.min(1, water[i] / sum[i]);
   }
   return { sky, water };
 }
@@ -121,10 +135,87 @@ export function guidedFilter(guide: Float32Array, p: Float32Array, w: number, h:
   return q;
 }
 
-/** The luma of 8-bit sRGB-coded RGBA rows, 0 to 1, for a guide. */
-export function greyOf(rgba: ArrayLike<number>, n: number): Float32Array {
-  const out = new Float32Array(n);
-  for (let i = 0; i < n; i++) out[i] = (0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2]) / 255;
+/** The guided filter with a colour guide (three planes): an edge between two
+ *  colours of the same brightness, gold stone against a pale sky, is found
+ *  as well as one between light and dark. */
+export function guidedFilterRgb(guide: readonly Float32Array[], p: Float32Array, w: number, h: number, r: number, eps: number): Float32Array {
+  const n = w * h;
+  const [I0, I1, I2] = guide;
+  const product = (a: Float32Array, b: Float32Array) => {
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = a[i] * b[i];
+    return out;
+  };
+  const mean = (d: Float32Array) => boxMean(d, w, h, r);
+  const m = [mean(I0), mean(I1), mean(I2)];
+  const mp = mean(p);
+  const cov = [mean(product(I0, p)), mean(product(I1, p)), mean(product(I2, p))];
+  const v00 = mean(product(I0, I0));
+  const v01 = mean(product(I0, I1));
+  const v02 = mean(product(I0, I2));
+  const v11 = mean(product(I1, I1));
+  const v12 = mean(product(I1, I2));
+  const v22 = mean(product(I2, I2));
+  const a = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  const b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const c0 = cov[0][i] - m[0][i] * mp[i];
+    const c1 = cov[1][i] - m[1][i] * mp[i];
+    const c2 = cov[2][i] - m[2][i] * mp[i];
+    // The guide's covariance in the window, regularised, inverted by its adjugate.
+    const s00 = v00[i] - m[0][i] * m[0][i] + eps;
+    const s01 = v01[i] - m[0][i] * m[1][i];
+    const s02 = v02[i] - m[0][i] * m[2][i];
+    const s11 = v11[i] - m[1][i] * m[1][i] + eps;
+    const s12 = v12[i] - m[1][i] * m[2][i];
+    const s22 = v22[i] - m[2][i] * m[2][i] + eps;
+    const i00 = s11 * s22 - s12 * s12;
+    const i01 = s02 * s12 - s01 * s22;
+    const i02 = s01 * s12 - s02 * s11;
+    const i11 = s00 * s22 - s02 * s02;
+    const i12 = s01 * s02 - s00 * s12;
+    const i22 = s00 * s11 - s01 * s01;
+    const det = s00 * i00 + s01 * i01 + s02 * i02;
+    const a0 = (i00 * c0 + i01 * c1 + i02 * c2) / det;
+    const a1 = (i01 * c0 + i11 * c1 + i12 * c2) / det;
+    const a2 = (i02 * c0 + i12 * c1 + i22 * c2) / det;
+    a[0][i] = a0;
+    a[1][i] = a1;
+    a[2][i] = a2;
+    b[i] = mp[i] - a0 * m[0][i] - a1 * m[1][i] - a2 * m[2][i];
+  }
+  const ma = a.map(mean);
+  const mb = mean(b);
+  const q = new Float32Array(n);
+  for (let i = 0; i < n; i++) q[i] = ma[0][i] * I0[i] + ma[1][i] * I1[i] + ma[2][i] * I2[i] + mb[i];
+  return q;
+}
+
+/** 8-bit RGBA rows as three planes, 0 to 1, for a colour guide. */
+export function rgbPlanes(rgba: ArrayLike<number>, n: number): Float32Array[] {
+  const planes = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) planes[c][i] = rgba[4 * i + c] / 255;
+  return planes;
+}
+
+/** The largest value within `r` texels (a square), each texel. */
+export function dilate(data: Float32Array, w: number, h: number, r: number): Float32Array {
+  const rows = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let m = 0;
+      for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) m = Math.max(m, data[y * w + k]);
+      rows[y * w + x] = m;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let m = 0;
+      for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) m = Math.max(m, rows[k * w + x]);
+      out[y * w + x] = m;
+    }
+  }
   return out;
 }
 
@@ -132,24 +223,24 @@ export function greyOf(rgba: ArrayLike<number>, n: number): Float32Array {
 export const GUIDE_RADIUS = 6;
 export const GUIDE_EPS = 4e-4;
 
-/** The model's sky and water shares (`mw` × `mh`) as the mask of a photo
- *  whose `pixels` (8-bit RGBA, the mask's size) guide the edges. */
-export function refineMask(raw: { sky: Float32Array; water: Float32Array }, mw: number, mh: number, pixels: { data: ArrayLike<number>; width: number; height: number }): SkyMask {
+/** Sky and water shares at the mask's size, their edges pulled onto the
+ *  photo's (`pixels`, 8-bit RGBA, the same size) by its colour. */
+export function refineMask(raw: { sky: Float32Array; water: Float32Array }, pixels: { data: ArrayLike<number>; width: number; height: number }): SkyMask {
   const { width, height } = pixels;
-  const guide = greyOf(pixels.data, width * height);
-  const clamp01 = (d: Float32Array) => d.map((v) => Math.min(1, Math.max(0, v)));
-  const fit = (d: Float32Array) => clamp01(guidedFilter(guide, resample(d, mw, mh, width, height), width, height, GUIDE_RADIUS, GUIDE_EPS));
+  const guide = rgbPlanes(pixels.data, width * height);
+  const fit = (d: Float32Array) => guidedFilterRgb(guide, d, width, height, GUIDE_RADIUS, GUIDE_EPS).map((v) => Math.min(1, Math.max(0, v)));
   return { width, height, sky: fit(raw.sky), water: fit(raw.water) };
 }
 
 // Kept with the photo (api.develop.putPhotoData), so reopening or exporting
-// it needs no second detection. Layout, little-endian: "SKM1", width and
+// it needs no second detection. Layout, little-endian: "SKM2", width and
 // height (u16 each), a hash of the source it was made from (u32: a rotated or
 // replaced file reads as no mask), a reserved u32, then the sky and the water
-// as u8 planes, rows from the top.
+// as u8 planes, rows from the top. 1.0.0 kept "SKM1", found without tiles:
+// it reads as no mask, so the photo's sky is found again, better.
 
 export const MASK_DATA_KEY = "sky-mask";
-const MAGIC = 0x314d4b53;
+const MAGIC = 0x324d4b53;
 const HEADER = 16;
 
 /** A short hash of `text` (FNV-1a), for naming what it describes. */

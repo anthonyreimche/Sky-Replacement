@@ -92,6 +92,17 @@ describe("a photo with a sky", () => {
     expect(rig.commits).toContain("Sky Replacement: Sky exposure");
   });
 
+  it("offers Detect sky while the photo's own sky isn't found (a sky pasted from another photo)", () => {
+    show(start(WITH_SKY));
+    expect(screen.getByText("Detect sky").getAttribute("title")).toBe(TIPS.detect);
+  });
+
+  it("offers Clear only for the photo's own strokes, not ones pasted from another photo", () => {
+    const foreign = [{ target: "sky", dir: 1, amount: 1, feather: 0, dabs: [0.5, 0.5, 0.1], src: 12345 }];
+    show(start({ ...WITH_SKY, [PARAM.strokes]: foreign }));
+    expect(screen.queryByText("Clear")).toBeNull();
+  });
+
   it("notes a sky this computer's library doesn't hold", async () => {
     show(start(WITH_SKY));
     expect(await screen.findByText("This photo's sky isn't in your library on this computer.")).toBeTruthy();

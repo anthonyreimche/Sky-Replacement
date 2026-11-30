@@ -4,7 +4,7 @@
 // library, and the computed values worked out after commits.
 
 import { describe, expect, it, vi } from "vitest";
-import { NO_MASK_YET, SkyController, missingSky, sourceKeyOf, type ControllerHost, type PhotoRecord } from "../src/controller";
+import { NO_MASK_YET, SkyController, missingSky, sourceHashOf, sourceKeyOf, type ControllerHost, type PhotoRecord } from "../src/controller";
 import { SkyLibrary, type SkyCodec } from "../src/library/library";
 import { MARKER } from "../src/library/texture";
 import { PARAM, START_AMOUNT } from "../src/params";
@@ -173,9 +173,39 @@ describe("painting the mask", () => {
     expect(r.commits).toEqual([]);
     await r.controller.paint([stroke], "Sky Replacement: Add sky");
     expect(r.commits[0]).toBe("Sky Replacement: Add sky");
-    expect(r.bag()[PARAM.strokes]).toEqual([stroke]);
+    expect(r.bag()[PARAM.strokes]).toEqual([{ ...stroke, src: sourceHashOf(photos[OPEN]) }]);
     // The stroke reached the bottom row: the horizon is now the frame's foot.
     expect((r.bag()[PARAM.geo] as number[])[1]).toBeCloseTo(1, 6);
+  });
+});
+
+describe("strokes belong to the photo they were painted on", () => {
+  const stroke = { target: "water" as const, dir: -1 as const, amount: 1, feather: 0, dabs: [0.5, 0.9, 0.5] };
+  const kept = () => ({ [OPEN]: encodeMask(sceneMask(), sourceKeyOf(photos[OPEN])), [OTHER]: encodeMask(sceneMask(), sourceKeyOf(photos[OTHER])) });
+
+  it("leaves out strokes pasted from another photo, on the open photo and a closed one", async () => {
+    const pasted = [{ ...stroke, src: sourceHashOf(photos[OTHER]) }];
+    const r = rig({ kept: kept(), openBag: { [PARAM.strokes]: pasted }, saved: { [OTHER]: { [PARAM.strokes]: [{ ...stroke, src: sourceHashOf(photos[OPEN]) }] } } });
+    await r.controller.syncOpen();
+    expect(r.textures.get(OPEN)?.data[4 * (3 * 8 + 4) + 1]).toBe(255);
+    expect(r.controller.ownStrokes(r.bag())).toEqual([]);
+    const other = await r.controller.provideMask(OTHER, signal());
+    expect(other?.data[4 * (3 * 8 + 4) + 1]).toBe(255);
+  });
+
+  it("applies the photo's own strokes, and those from before strokes were marked", async () => {
+    const r = rig({ kept: kept(), openBag: { [PARAM.strokes]: [stroke] } });
+    await r.controller.syncOpen();
+    expect(r.textures.get(OPEN)?.data[4 * (3 * 8 + 4) + 1]).toBe(0);
+  });
+
+  it("drops another photo's strokes from the edit once this one is painted", async () => {
+    const foreign = { ...stroke, src: sourceHashOf(photos[OTHER]) };
+    const r = rig({ kept: kept(), openBag: { [PARAM.strokes]: [foreign] } });
+    await r.controller.syncOpen();
+    const mine = { ...stroke, target: "sky" as const, dir: 1 as const };
+    await r.controller.paint([foreign, mine], "Sky Replacement: Add sky");
+    expect(r.bag()[PARAM.strokes]).toEqual([{ ...mine, src: sourceHashOf(photos[OPEN]) }]);
   });
 });
 

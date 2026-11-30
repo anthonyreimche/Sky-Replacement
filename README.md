@@ -8,7 +8,7 @@ The sky and water are found on your computer, by a small model that runs on the 
 
 1. Open **Sky Replacement** in Develop.
 2. Click **Add skies…** and choose sky photos: JPEG, PNG, WebP or AVIF. They are kept in your library on this computer, brought down to 4096 px on the long edge.
-3. Click a sky. The first time, Sky Replacement downloads its sky model (about 24 MB) and keeps it, then finds the photo's sky and water. That takes a few seconds and happens once per photo: the result is kept with the photo.
+3. Click a sky. The first time, Sky Replacement downloads its sky model (about 24 MB) and keeps it, then finds the photo's sky and water. It looks at the whole photo and then at it in overlapping parts, so a lighthouse, a mast or a spire stays whole. That takes a few seconds and happens once per photo: the result is kept with the photo.
 4. Adjust the new sky:
    - **Amount**: how much of the new sky, its relight and its reflection is laid over the photo.
    - **Sky exposure**: brighter or darker, in stops.
@@ -31,7 +31,7 @@ The sky and water are found on your computer, by a small model that runs on the 
 ## Things to know
 
 - Sky Replacement works in linear light, early in the scene-linear phase, so the tone mapping, the colour tools and Lens Blur all treat the new sky as part of the photo. Export matches what you see.
-- Your sky library lives on this computer. A photo given a sky here shows its own sky on another computer until you add the same image there. Paste Settings carries the sky and its settings to other photos; each photo's sky is found when you open it, and until then exporting that photo stops with a note saying so.
+- Your sky library lives on this computer. A photo given a sky here shows its own sky on another computer until you add the same image there. Paste Settings carries the sky and its settings to other photos; each photo's sky is found when you open it, and until then exporting that photo stops with a note saying so. Brush strokes stay with the photo they were painted on: pasted onto another photo, they are left out there.
 - Removing a sky from the library leaves the photos that used it showing their own sky.
 - The sky photo is read as sRGB and placed at its own brightness. Use Sky exposure to match it to the scene.
 - At Amount 0, Sky Replacement costs nothing: the renderer leaves it out.

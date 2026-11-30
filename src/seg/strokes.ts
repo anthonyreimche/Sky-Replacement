@@ -16,6 +16,9 @@ export interface MaskStroke {
   /** 0 to 1: the share of the radius the edge fades over. */
   feather: number;
   dabs: number[];
+  /** A hash of the source of the photo it was painted on (controller.ts):
+   *  pasted onto another photo, it is left out there. */
+  src?: number;
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -27,10 +30,12 @@ export function readStrokes(value: unknown): MaskStroke[] {
   const out: MaskStroke[] = [];
   for (const s of value) {
     if (typeof s !== "object" || s === null) continue;
-    const { target, dir, amount, feather, dabs } = s as Partial<Record<keyof MaskStroke, unknown>>;
+    const { target, dir, amount, feather, dabs, src } = s as Partial<Record<keyof MaskStroke, unknown>>;
     if ((target !== "sky" && target !== "water") || (dir !== 1 && dir !== -1) || !isNum(amount) || !isNum(feather)) continue;
     if (!Array.isArray(dabs) || dabs.length === 0 || dabs.length % 3 !== 0 || !dabs.every(isNum)) continue;
-    out.push({ target, dir, amount: clamp01(amount), feather: clamp01(feather), dabs });
+    const stroke: MaskStroke = { target, dir, amount: clamp01(amount), feather: clamp01(feather), dabs };
+    if (isNum(src)) stroke.src = src;
+    out.push(stroke);
   }
   return out;
 }

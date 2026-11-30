@@ -9,7 +9,6 @@ import type { SkyRecord } from "./library/library";
 import { DEFAULTS, LABELS, PARAM, RANGES, readParams, skyOf, type SliderKey } from "./params";
 import { React, api } from "./rt";
 import { busyText, TOOL_LABELS, ui, type Tool } from "./store";
-import { readStrokes } from "./seg/strokes";
 
 const TITLE = "Sky Replacement";
 
@@ -100,7 +99,7 @@ export function SkyPanel() {
   const [naming, setNaming] = React.useState<string | null>(null);
   if (!controller) return null;
   const hasMask = controller.openMask() !== null;
-  const strokes = readStrokes(bag[PARAM.strokes]);
+  const strokes = controller.ownStrokes(bag);
   const current = skies.find((s) => s.sky.id === chosen)?.sky ?? null;
   const busy = !!state.busy;
 
@@ -227,6 +226,13 @@ export function SkyPanel() {
 
   return (
     <Stack gap={8} style={{ padding: 8 }}>
+      {!hasMask && (
+        <Row gap={6}>
+          <Button variant="primary" size="sm" title={TIPS.detect} disabled={busy} onClick={() => void detect()}>
+            Detect sky
+          </Button>
+        </Row>
+      )}
       {library}
       {chosen && (
         <>
