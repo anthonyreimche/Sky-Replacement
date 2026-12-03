@@ -92,8 +92,7 @@ export function addSkies(files: readonly File[]): Promise<void> {
   });
 }
 
-// The brush's settings by the official brush's names: Strength is how much a
-// stroke lays down, its opacity. It has no flow.
+// The brush's settings by the official brush's names. It has no flow.
 const BRUSH_KEYS = { size: "brushSize", feather: "brushFeather", opacity: "brushAmount" } as const;
 
 function brushAction(action: string, run: boolean): boolean {

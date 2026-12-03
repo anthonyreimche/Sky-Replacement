@@ -112,57 +112,63 @@ var e = "sky-replacement", t = `${e}.sky`, n = [
 	flip: "Flip",
 	edge: "Edge",
 	feather: "Feather",
-	horizonBlend: "Horizon blend",
-	relightBrightness: "Relight brightness",
-	relightColour: "Relight colour",
+	horizonBlend: "Horizon",
+	relightBrightness: "Brightness",
+	relightColour: "Colour",
 	reflection: "Reflection",
 	ripple: "Ripple blur"
-}, d = (e) => typeof e == "number" && Number.isFinite(e);
-function f(e) {
+}, d = {
+	...u,
+	horizonBlend: "Horizon blend",
+	relightBrightness: "Relight brightness",
+	relightColour: "Relight colour"
+}, f = (e) => typeof e == "number" && Number.isFinite(e);
+function p(e) {
 	let t = { ...c };
 	for (let r of n) {
 		let n = e[s[r]];
-		d(n) && (t[r] = Math.min(l[r].max, Math.max(l[r].min, n)));
+		f(n) && (t[r] = Math.min(l[r].max, Math.max(l[r].min, n)));
 	}
 	return t.flip = +(t.flip >= .5), t;
 }
-function p(e) {
+function m(e) {
 	let t = e?.[s.sky];
 	return typeof t == "string" && /^[0-9a-f]{16,64}$/.test(t) ? t : null;
 }
-function m(e, t) {
+var h = (e) => Array.isArray(e) && e.length === 4 && e.every(f);
+function g(e, t) {
 	let n = e[s[t]];
-	return !Array.isArray(n) || n.length !== 4 || !n.every(d) || n[3] !== 1 ? null : n;
+	return h(n) && n[3] === 1 ? n : null;
 }
-function h() {
+function _() {
 	return Object.fromEntries(Object.values(s).map((e) => [e, void 0]));
 }
 //#endregion
 //#region src/rt.ts
-var g, _;
-function v(e) {
-	_ = e, g = e.react;
+var v, y;
+function b(e) {
+	y = e, v = e.react;
 }
 //#endregion
 //#region src/store.ts
-var y = () => ({
+var ee = () => ({
 	busy: null,
 	error: null,
 	hasModel: null,
 	tool: "none",
-	brushSize: _.develop.brush.defaults.size,
-	brushFeather: _.develop.brush.defaults.feather,
+	brushSize: y.develop.brush.defaults.size,
+	brushFeather: y.develop.brush.defaults.feather,
 	brushAmount: 1,
 	brushPreview: !1,
 	showMask: !1
-}), b = null;
-function x() {
-	return b ??= _.stores.create()(y), b;
-}
+}), x = null;
 function S() {
-	b = null;
+	return x ??= y.stores.create()(ee), x;
 }
-function ee(e) {
+function C() {
+	x = null;
+}
+function te(e) {
 	switch (e) {
 		case "download": return "Downloading the sky model";
 		case "detect": return "Finding the sky";
@@ -170,28 +176,28 @@ function ee(e) {
 		default: return null;
 	}
 }
-var te = {
+var ne = {
 	addSky: "Add sky",
 	removeSky: "Remove sky",
 	addWater: "Add water",
 	removeWater: "Remove water"
-}, C = null, w = null;
-function T(e, t) {
-	C = e, w = t;
+}, w = null, T = null;
+function E(e, t) {
+	w = e, T = t;
 }
-function ne() {
-	C = null, w = null;
+function D() {
+	w = null, T = null;
 }
-function E() {
-	if (!C) throw Error("Sky Replacement isn't running.");
-	return C;
+function O() {
+	if (!w) throw Error("Sky Replacement isn't running.");
+	return w;
 }
 function re() {
-	return C;
+	return w;
 }
-var D = (e) => e instanceof Error ? e.message : String(e);
-async function O(e, t) {
-	let n = x();
+var k = (e) => e instanceof Error ? e.message : String(e);
+async function A(e, t) {
+	let n = S();
 	if (!n.getState().busy) {
 		n.setState({
 			error: null,
@@ -200,74 +206,74 @@ async function O(e, t) {
 		try {
 			await t();
 		} catch (e) {
-			n.setState({ error: D(e) });
+			n.setState({ error: k(e) });
 		} finally {
 			n.setState({ busy: null });
 		}
 	}
 }
-async function ie() {
-	x().setState({ hasModel: await E().hasModel() });
+async function j() {
+	S().setState({ hasModel: await O().hasModel() });
 }
-async function k() {
-	await E().hasModel() || (x().setState({ busy: "download" }), await E().downloadModel(), x().setState({
+async function M() {
+	await O().hasModel() || (S().setState({ busy: "download" }), await O().downloadModel(), S().setState({
 		hasModel: !0,
 		busy: "detect"
 	}));
 }
-function ae() {
-	return O("detect", async () => {
-		await k(), await E().detectOpen();
+function ie() {
+	return A("detect", async () => {
+		await M(), await O().detectOpen();
 	});
 }
-function oe(e, t) {
-	return O("detect", async () => {
-		E().openMask() || await k(), await E().chooseSky(e, `Sky Replacement: ${t}`);
+function ae(e, t) {
+	return A("detect", async () => {
+		O().openMask() || await M(), await O().chooseSky(e, `Sky Replacement: ${t}`);
 	});
 }
-function se() {
-	return O("detect", () => E().removeSky());
+function oe() {
+	return A("detect", () => O().removeSky());
 }
-function ce(e) {
-	return O("import", async () => {
+function se(e) {
+	return A("import", async () => {
 		let t = [];
 		for (let n of e) try {
-			await E().library.add(n);
+			await O().library.add(n);
 		} catch (e) {
-			t.push(D(e));
+			t.push(k(e));
 		}
 		if (t.length > 0) throw Error(t.join(" "));
 	});
 }
-var le = {
+var N = {
 	size: "brushSize",
 	feather: "brushFeather",
 	opacity: "brushAmount"
 };
-function A(e, t) {
-	let n = x().getState();
+function P(e, t) {
+	let n = S().getState();
 	if (n.tool === "none") return !1;
-	let r = _.develop.brush.step(e, {
+	let r = y.develop.brush.step(e, {
 		size: n.brushSize,
 		feather: n.brushFeather,
 		opacity: n.brushAmount
-	}), i = r && r.key !== "flow" ? le[r.key] : null;
-	return !r || !i ? !1 : (t && x().setState({ [i]: r.value }), !0);
+	}), i = r && r.key !== "flow" ? N[r.key] : null;
+	return !r || !i ? !1 : (t && S().setState({ [i]: r.value }), !0);
 }
-function ue(e) {
-	x().setState({ tool: e }), e === "none" || !w ? _.develop.setCanvasTool(null) : _.develop.setCanvasTool({
-		overlay: w,
+function ce(e) {
+	S().setState({ tool: e }), e === "none" || !T ? y.develop.setCanvasTool(null) : y.develop.setCanvasTool({
+		overlay: T,
 		zoomable: !0,
-		onEscape: () => x().setState({ tool: "none" }),
-		onAction: (e) => A(e, !0),
-		wants: (e) => A(e, !1)
+		onEscape: () => S().setState({ tool: "none" }),
+		onAction: (e) => P(e, !0),
+		wants: (e) => P(e, !1)
 	});
 }
-function de(e) {
-	x().setState({ showMask: e }), _.develop.setViewValues(e ? { [s.view]: 1 } : null);
+function le(e) {
+	S().setState({ showMask: e }), y.develop.setViewValues(e ? { [s.view]: 1 } : null);
 }
-function j(e, t) {
-	let n = x().getState();
+function F(e, t) {
+	let n = S().getState();
 	return {
 		target: e === "addSky" || e === "removeSky" ? "sky" : "water",
 		dir: e === "addSky" || e === "addWater" ? 1 : -1,
@@ -276,19 +282,19 @@ function j(e, t) {
 		dabs: t
 	};
 }
-var M = (e) => `Sky Replacement: ${te[e]}`;
-function N(e) {
-	E().paint(e).catch((e) => x().setState({ error: D(e) }));
+var I = (e) => `Sky Replacement: ${ne[e]}`;
+function L(e) {
+	O().paint(e).catch((e) => S().setState({ error: k(e) }));
 }
-async function P(e, t) {
+async function ue(e, t) {
 	try {
-		await E().paint(e, t);
+		await O().paint(e, t);
 	} catch (e) {
-		x().setState({ error: D(e) });
+		S().setState({ error: k(e) });
 	}
 }
-function F() {
-	return _.stores.useDevelopStore.getState().paramBag[s.strokes];
+function de() {
+	return y.stores.useDevelopStore.getState().paramBag[s.strokes];
 }
 //#endregion
 //#region src/placement.ts
@@ -349,7 +355,7 @@ function be(e) {
 }
 //#endregion
 //#region src/look.ts
-function I(e) {
+function R(e) {
 	return e <= .04045 ? e / 12.92 : ((e + .055) / 1.055) ** 2.4;
 }
 var xe = .45, Se = .02, Ce = .48, we = .3, Te = .5, Ee = 1 / 16, De = .03, Oe = 256;
@@ -391,9 +397,9 @@ function Me(e, t, n) {
 	return Ae(t, (t, i) => {
 		let [a, o] = ve(t, i, r, n.aspect, n.flip), s = Math.min(e.width - 1, Math.floor(a * e.width)), c = 4 * (Math.min(e.height - 1, Math.floor(o * e.height)) * e.width + s);
 		return [
-			I(e.data[c] / 255),
-			I(e.data[c + 1] / 255),
-			I(e.data[c + 2] / 255)
+			R(e.data[c] / 255),
+			R(e.data[c + 1] / 255),
+			R(e.data[c + 2] / 255)
 		];
 	});
 }
@@ -421,7 +427,7 @@ var Le = {
 	initMs: 6e4,
 	runMs: 18e4,
 	idleMs: 6e4
-}, L = (e) => Error(e), Re = class {
+}, z = (e) => Error(e), Re = class {
 	options;
 	worker = null;
 	starting = null;
@@ -434,7 +440,7 @@ var Le = {
 		this.options = e, this.open = e.open ?? (() => new Fe({ name: "Sky Replacement sky model" })), this.times = e.times ?? Le;
 	}
 	async startWith(e) {
-		let t = await this.options.loadModel(), n = this.open(), r = _.assetUrl("dist/ort/ort.wasm.min.mjs"), i = {
+		let t = await this.options.loadModel(), n = this.open(), r = y.assetUrl("dist/ort/ort.wasm.min.mjs"), i = {
 			kind: "init",
 			ortUrl: r,
 			wasmBase: new URL(".", r).href,
@@ -444,11 +450,11 @@ var Le = {
 		};
 		try {
 			return await new Promise((e, r) => {
-				let a = setTimeout(() => r(L("The sky model took too long to load.")), this.times.initMs + 5e3);
+				let a = setTimeout(() => r(z("The sky model took too long to load.")), this.times.initMs + 5e3);
 				n.onmessage = ({ data: t }) => {
-					clearTimeout(a), t.kind === "ready" ? e() : r(L(`The sky model wouldn't load: ${t.kind === "error" ? t.message : "no answer"}`));
+					clearTimeout(a), t.kind === "ready" ? e() : r(z(`The sky model wouldn't load: ${t.kind === "error" ? t.message : "no answer"}`));
 				}, n.onerror = (e) => {
-					clearTimeout(a), r(L(`The sky model's worker stopped: ${e.message || "unknown error"}`));
+					clearTimeout(a), r(z(`The sky model's worker stopped: ${e.message || "unknown error"}`));
 				}, n.postMessage(i, [t]);
 			}), n;
 		} catch (e) {
@@ -464,7 +470,7 @@ var Le = {
 		let n = this.next++, r = t.data.slice();
 		return new Promise((i, a) => {
 			let o = setTimeout(() => {
-				this.stop(), a(L("The sky detection took too long and was stopped."));
+				this.stop(), a(z("The sky detection took too long and was stopped."));
 			}, this.times.runMs);
 			e.onmessage = ({ data: e }) => {
 				e.kind !== "ready" && e.id === n && (clearTimeout(o), e.kind === "mask" ? i({
@@ -472,9 +478,9 @@ var Le = {
 					height: e.height,
 					sky: e.sky,
 					water: e.water
-				}) : a(L(`The sky detection failed: ${e.message}`)));
+				}) : a(z(`The sky detection failed: ${e.message}`)));
 			}, e.onerror = (e) => {
-				clearTimeout(o), this.stop(), a(L(`The sky model's worker stopped: ${e.message || "unknown error"}`));
+				clearTimeout(o), this.stop(), a(z(`The sky model's worker stopped: ${e.message || "unknown error"}`));
 			};
 			let s = {
 				kind: "run",
@@ -503,27 +509,27 @@ var Le = {
 	dispose() {
 		this.idle && clearTimeout(this.idle), this.stop();
 	}
-}, ze = "sky-mask", Be = 843926355, R = 16;
-function z(e) {
+}, ze = "sky-mask", Be = 843926355, B = 16;
+function V(e) {
 	let t = 2166136261;
 	for (let n = 0; n < e.length; n++) t ^= e.charCodeAt(n), t = Math.imul(t, 16777619);
 	return t >>> 0;
 }
-var B = (e) => Math.round(Math.min(1, Math.max(0, e)) * 255);
+var H = (e) => Math.round(Math.min(1, Math.max(0, e)) * 255);
 function Ve(e, t) {
-	let n = e.width * e.height, r = new Uint8Array(R + 2 * n), i = new DataView(r.buffer);
-	i.setUint32(0, Be, !0), i.setUint16(4, e.width, !0), i.setUint16(6, e.height, !0), i.setUint32(8, z(t), !0);
-	for (let t = 0; t < n; t++) r[R + t] = B(e.sky[t]), r[R + n + t] = B(e.water[t]);
+	let n = e.width * e.height, r = new Uint8Array(B + 2 * n), i = new DataView(r.buffer);
+	i.setUint32(0, Be, !0), i.setUint16(4, e.width, !0), i.setUint16(6, e.height, !0), i.setUint32(8, V(t), !0);
+	for (let t = 0; t < n; t++) r[B + t] = H(e.sky[t]), r[B + n + t] = H(e.water[t]);
 	return r;
 }
 function He(e, t) {
-	if (!e || e.byteLength < R) return null;
+	if (!e || e.byteLength < B) return null;
 	let n = new DataView(e.buffer, e.byteOffset, e.byteLength);
-	if (n.getUint32(0, !0) !== Be || n.getUint32(8, !0) !== z(t)) return null;
+	if (n.getUint32(0, !0) !== Be || n.getUint32(8, !0) !== V(t)) return null;
 	let r = n.getUint16(4, !0), i = n.getUint16(6, !0), a = r * i;
-	if (a === 0 || e.byteLength !== R + 2 * a) return null;
+	if (a === 0 || e.byteLength !== B + 2 * a) return null;
 	let o = new Float32Array(a), s = new Float32Array(a);
-	for (let t = 0; t < a; t++) o[t] = e[R + t] / 255, s[t] = e[R + a + t] / 255;
+	for (let t = 0; t < a; t++) o[t] = e[B + t] / 255, s[t] = e[B + a + t] / 255;
 	return {
 		width: r,
 		height: i,
@@ -531,9 +537,9 @@ function He(e, t) {
 		water: s
 	};
 }
-function V(e, t) {
+function U(e, t) {
 	let n = e.width * e.height, r = new Uint8Array(4 * n);
-	for (let t = 0; t < n; t++) r[4 * t] = B(e.sky[t]), r[4 * t + 1] = B(e.water[t]), r[4 * t + 3] = 128;
+	for (let t = 0; t < n; t++) r[4 * t] = H(e.sky[t]), r[4 * t + 1] = H(e.water[t]), r[4 * t + 3] = 128;
 	return {
 		data: r,
 		width: e.width,
@@ -544,43 +550,43 @@ function V(e, t) {
 }
 //#endregion
 //#region src/seg/model-file.ts
-var H = {
+var W = {
 	url: "https://huggingface.co/srom5/pp-mobileseg-base-ade20k-onnx/resolve/3d2263fef56e6e9ad46292c76df5bde354ff9261/pp-mobileseg-base.onnx",
 	sha256: "7ce5e6dd5ca4496bab5b995dc14b6c5218d48f75c0abbb5c90093473614c033f",
 	bytes: 24139151
 }, Ue = 9e5;
-async function U(e) {
+async function G(e) {
 	let t = (e instanceof Uint8Array ? e : new Uint8Array(e)).slice(), n = new Uint8Array(await crypto.subtle.digest("SHA-256", t));
 	return Array.from(n, (e) => e.toString(16).padStart(2, "0")).join("");
 }
 async function We(e, t) {
 	let n;
 	try {
-		n = await e.fetch(H.url, { timeoutMs: Ue });
+		n = await e.fetch(W.url, { timeoutMs: Ue });
 	} catch (e) {
 		throw Error(`The sky model couldn't be downloaded: ${e instanceof Error ? e.message : String(e)}`);
 	}
 	if (!n.ok) throw Error(`The sky model couldn't be downloaded (the server answered ${n.status}).`);
 	let r = await n.arrayBuffer();
-	if (await U(r) !== H.sha256) throw Error("The downloaded sky model isn't the expected file, so it wasn't used.");
-	await t.putModel(H.sha256, r);
+	if (await G(r) !== W.sha256) throw Error("The downloaded sky model isn't the expected file, so it wasn't used.");
+	await t.putModel(W.sha256, r);
 }
 async function Ge(e) {
-	let t = await e.getModel(H.sha256);
+	let t = await e.getModel(W.sha256);
 	if (!t) throw Error("Sky Replacement's sky model isn't downloaded yet: choose Detect sky in its panel.");
-	if (await U(t) !== H.sha256) throw await e.deleteModel(H.sha256), Error("Sky Replacement's kept sky model was damaged and has been removed: choose Detect sky to download it again.");
+	if (await G(t) !== W.sha256) throw await e.deleteModel(W.sha256), Error("Sky Replacement's kept sky model was damaged and has been removed: choose Detect sky to download it again.");
 	return t;
 }
 //#endregion
 //#region src/seg/strokes.ts
-var W = (e) => typeof e == "number" && Number.isFinite(e), Ke = (e) => Math.min(1, Math.max(0, e));
+var K = (e) => typeof e == "number" && Number.isFinite(e), Ke = (e) => Math.min(1, Math.max(0, e));
 function qe(e) {
 	if (!Array.isArray(e)) return [];
 	let t = [];
 	for (let n of e) {
 		if (typeof n != "object" || !n) continue;
 		let { target: e, dir: r, amount: i, feather: a, dabs: o, src: s } = n;
-		if (e !== "sky" && e !== "water" || r !== 1 && r !== -1 || !W(i) || !W(a) || !Array.isArray(o) || o.length === 0 || o.length % 3 != 0 || !o.every(W)) continue;
+		if (e !== "sky" && e !== "water" || r !== 1 && r !== -1 || !K(i) || !K(a) || !Array.isArray(o) || o.length === 0 || o.length % 3 != 0 || !o.every(K)) continue;
 		let c = {
 			target: e,
 			dir: r,
@@ -588,7 +594,7 @@ function qe(e) {
 			feather: Ke(a),
 			dabs: o
 		};
-		W(s) && (c.src = s), t.push(c);
+		K(s) && (c.src = s), t.push(c);
 	}
 	return t;
 }
@@ -628,22 +634,22 @@ function Ye(e, t) {
 		...i
 	};
 }
-var G = (e) => Math.round(e * 1e5) / 1e5;
+var q = (e) => Math.round(e * 1e5) / 1e5;
 //#endregion
 //#region src/controller.ts
-function K(e) {
+function J(e) {
 	return `${e.copyOf ?? e.id}|${e.relPath}|${e.fileSize}|${e.rotation ?? 0}`;
 }
-var Xe = (e) => z(K(e));
-function q(e, t) {
+var Xe = (e) => V(J(e));
+function Ze(e, t) {
 	let n = Xe(t);
 	return qe(e?.[s.strokes]).filter((e) => e.src === void 0 || e.src === n);
 }
-var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop to detect it.", Qe = (e) => `This photo's sky (${e.slice(0, 8)}) isn't in your Sky Replacement library on this computer: choose another sky, or add the same image again.`, $e = 6, et = 256, tt = 1e-6, nt = class extends Error {
+var Qe = "Sky Replacement hasn't found this photo's sky yet: open it in Develop to detect it.", $e = (e) => `This photo's sky (${e.slice(0, 8)}) isn't in your Sky Replacement library on this computer: choose another sky, or add the same image again.`, et = 6, tt = 256, nt = 1e-6, rt = class extends Error {
 	constructor() {
 		super("The photo is still loading.");
 	}
-}, rt = (e, t) => e === null || t === null ? e === t : e.every((e, n) => Math.abs(e - t[n]) <= tt), it = class {
+}, it = (e, t) => e === null || t === null ? e === t : e.every((e, n) => Math.abs(e - t[n]) <= nt), at = class {
 	host;
 	models;
 	library;
@@ -679,16 +685,16 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		for (let e of this.errorListeners) e(t);
 	}
 	hasModel() {
-		return this.models.hasModel(H.sha256).catch(() => !1);
+		return this.models.hasModel(W.sha256).catch(() => !1);
 	}
 	downloadModel() {
 		return We(this.host.network, this.models);
 	}
 	remember(e, t) {
-		for (this.bases.delete(e), this.bases.set(e, t); this.bases.size > $e;) this.bases.delete(this.bases.keys().next().value);
+		for (this.bases.delete(e), this.bases.set(e, t); this.bases.size > et;) this.bases.delete(this.bases.keys().next().value);
 	}
 	base(e, t) {
-		let n = K(e), r = this.bases.get(n);
+		let n = J(e), r = this.bases.get(n);
 		if (r) return this.remember(n, r), Promise.resolve(r);
 		let i = this.making.get(n);
 		if (i) return i;
@@ -698,7 +704,7 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		}, () => this.making.delete(n)), a;
 	}
 	async make(e, t) {
-		let n = K(e);
+		let n = J(e);
 		for (let t of e.copyOf ? [e.id, e.copyOf] : [e.id]) {
 			let r = He(await this.host.photoData(ze, t).catch(() => null), n);
 			if (r) return t === e.id && this.kept.add(`${e.id}|${n}`), r;
@@ -708,20 +714,20 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		return this.estimator ??= this.makeEstimator(() => Ge(this.models)), this.estimator.estimate(t);
 	}
 	wantsSky(e) {
-		return p(e) !== null && f(e ?? {}).amount >= .5;
+		return m(e) !== null && p(e ?? {}).amount >= .5;
 	}
 	provideMask = async (e, t) => {
 		let n = this.host.photo(e);
 		if (!n) return null;
 		let r = e === this.host.openPhotoId(), i = r ? this.host.openBag() : await this.host.savedBag(e);
-		if (r && this.shown?.photoId === e) return V(this.shown.mask, this.version);
+		if (r && this.shown?.photoId === e) return U(this.shown.mask, this.version);
 		let a = await this.base(n, null);
 		if (t.aborted) return null;
 		if (!a) {
-			if (this.wantsSky(i)) throw Error(Ze);
+			if (this.wantsSky(i)) throw Error(Qe);
 			return null;
 		}
-		return V(Ye(a, q(i, n)), 1);
+		return U(Ye(a, Ze(i, n)), 1);
 	};
 	skyAt(e, t) {
 		let n = `${e}|${t ?? "full"}`, r = this.skyPixels.get(n);
@@ -730,7 +736,7 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 	provideSky = async (e, t) => {
 		let n = await this.skyAt(e);
 		if (t.aborted) return null;
-		if (!n) throw Error(Qe(e));
+		if (!n) throw Error($e(e));
 		return be(n);
 	};
 	syncOpen() {
@@ -740,7 +746,7 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 				try {
 					await this.syncOnce();
 				} catch (e) {
-					e instanceof nt || this.report(e);
+					e instanceof rt || this.report(e);
 				}
 			}
 			this.syncing = null;
@@ -755,24 +761,24 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		let t = e ? this.host.photo(e) : void 0;
 		if (!t) return;
 		let n = this.host.openBag(), r = this.wantsSky(n) && await this.hasModel(), i = r ? this.host.sourcePixels() : null;
-		if (r && !i && !this.bases.has(K(t))) throw new nt();
+		if (r && !i && !this.bases.has(J(t))) throw new rt();
 		let a = await this.base(t, i);
 		if (this.host.openPhotoId() !== t.id) return;
 		if (!a) {
 			this.clearShown();
 			return;
 		}
-		let o = q(n, t), s = `${K(t)}|${JSON.stringify(o)}`;
+		let o = Ze(n, t), s = `${J(t)}|${JSON.stringify(o)}`;
 		if (this.keep(t, a), this.shown?.sig === s && this.shown.photoId === t.id) return;
 		let c = Ye(a, o);
 		this.shown = {
 			photoId: t.id,
 			sig: s,
 			mask: c
-		}, this.host.setMaskTexture(t.id, V(c, ++this.version)), this.changed();
+		}, this.host.setMaskTexture(t.id, U(c, ++this.version)), this.changed();
 	}
 	keep(e, t) {
-		let n = K(e), r = `${e.id}|${n}`;
+		let n = J(e), r = `${e.id}|${n}`;
 		this.kept.has(r) || (this.host.putOpenPhotoData(ze, Ve(t, n)), this.kept.add(r));
 	}
 	openPhoto() {
@@ -790,7 +796,7 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 	}
 	ownStrokes(e) {
 		let t = this.host.openPhotoId(), n = t ? this.host.photo(t) : void 0;
-		return n ? q(e, n) : [];
+		return n ? Ze(e, n) : [];
 	}
 	openMask() {
 		return this.shown && this.shown.photoId === this.host.openPhotoId() ? this.shown.mask : null;
@@ -799,7 +805,7 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		let n = this.openPhoto();
 		if (this.openMask() || await this.detect(n), this.host.openPhotoId() !== n.id) return;
 		let r = { [s.sky]: e };
-		f(this.host.openBag()).amount < .5 && (r[s.amount] = 100), this.host.setBag(r), await this.host.commit(t), await this.refreshValues();
+		p(this.host.openBag()).amount < .5 && (r[s.amount] = 100), this.host.setBag(r), await this.host.commit(t), await this.refreshValues();
 	}
 	async removeSky() {
 		this.openPhoto(), this.host.setBag({
@@ -849,9 +855,9 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 			r,
 			he(t, r),
 			1
-		], o = p(n), c = f(n), l = null;
+		], o = m(n), c = p(n), l = null;
 		if (o && r !== null) {
-			let e = await this.skyAt(o, et), n = await this.library.get(o), a = e && n ? Me(e, t, {
+			let e = await this.skyAt(o, tt), n = await this.library.get(o), a = e && n ? Me(e, t, {
 				aspect: i,
 				horizon: r,
 				skyAspect: n.width / n.height,
@@ -864,34 +870,34 @@ var Ze = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		}
 		let u = await this.oldSkyOf(e, t);
 		if (this.host.openPhotoId() !== e) return;
-		let d = this.host.openBag(), h = {}, g = (e, t) => {
-			rt(m(d, e), t) || (h[s[e]] = t ?? void 0);
+		let d = this.host.openBag(), f = {}, h = (e, t) => {
+			it(g(d, e), t) || (f[s[e]] = t ?? void 0);
 		};
-		g("geo", a), g("oldSky", u), g("newSky", l), Object.keys(h).length !== 0 && (this.host.setBag(h), await this.host.commit("Sky Replacement: sky colours"));
+		h("geo", a), h("oldSky", u), h("newSky", l), Object.keys(f).length !== 0 && (this.host.setBag(f), await this.host.commit("Sky Replacement: sky colours"));
 	}
 	dispose() {
 		this.shown && this.host.setMaskTexture(this.shown.photoId, null), this.estimator?.dispose(), this.estimator = null, this.listeners.clear(), this.errorListeners.clear(), this.bases.clear(), this.skyPixels.clear(), this.capture = null, this.shown = null;
 	}
-}, at = (e, t, n) => {
+}, ot = (e, t, n) => {
 	let r = Math.min(1, n / Math.max(e, t));
 	return {
 		width: Math.max(1, Math.round(e * r)),
 		height: Math.max(1, Math.round(t * r))
 	};
 };
-async function ot(e, t) {
-	let n = at(e.width, e.height, t), r = new OffscreenCanvas(n.width, n.height), i = r.getContext("2d");
+async function st(e, t) {
+	let n = ot(e.width, e.height, t), r = new OffscreenCanvas(n.width, n.height), i = r.getContext("2d");
 	if (!i) throw Error("the window couldn't draw it");
 	return i.imageSmoothingQuality = "high", i.drawImage(e, 0, 0, n.width, n.height), r;
 }
-var st = {
+var ct = {
 	async prepare(e, t, n) {
 		let r = await createImageBitmap(e, {
 			imageOrientation: "from-image",
 			colorSpaceConversion: "default"
 		});
 		try {
-			let e = await ot(r, t), i = await ot(r, n);
+			let e = await st(r, t), i = await st(r, n);
 			return {
 				image: await e.convertToBlob({
 					type: "image/jpeg",
@@ -911,7 +917,7 @@ var st = {
 	async pixels(e, t) {
 		let n = await createImageBitmap(e);
 		try {
-			let e = await ot(n, t ?? Math.max(n.width, n.height)), r = e.getContext("2d");
+			let e = await st(n, t ?? Math.max(n.width, n.height)), r = e.getContext("2d");
 			if (!r) throw Error("the window couldn't read the sky");
 			return {
 				data: r.getImageData(0, 0, e.width, e.height).data,
@@ -922,11 +928,11 @@ var st = {
 			n.close();
 		}
 	}
-}, ct = 4096;
-async function lt(e) {
-	return (await U(new Uint8Array(await e.arrayBuffer()))).slice(0, 32);
+}, lt = 4096;
+async function ut(e) {
+	return (await G(new Uint8Array(await e.arrayBuffer()))).slice(0, 32);
 }
-var ut = (e) => (e instanceof File ? e.name.replace(/\.[^.]+$/, "").trim() : "") || "Sky", dt = class {
+var dt = (e) => (e instanceof File ? e.name.replace(/\.[^.]+$/, "").trim() : "") || "Sky", ft = class {
 	store;
 	codec;
 	now;
@@ -947,17 +953,17 @@ var ut = (e) => (e instanceof File ? e.name.replace(/\.[^.]+$/, "").trim() : "")
 		return this.store.get(e);
 	}
 	async add(e) {
-		let t = await lt(e), n = await this.store.get(t);
+		let t = await ut(e), n = await this.store.get(t);
 		if (n) return n;
 		let r;
 		try {
-			r = await this.codec.prepare(e, ct, 192);
+			r = await this.codec.prepare(e, lt, 192);
 		} catch (t) {
-			throw Error(`${ut(e)} couldn't be read as an image: ${t instanceof Error ? t.message : String(t)}`);
+			throw Error(`${dt(e)} couldn't be read as an image: ${t instanceof Error ? t.message : String(t)}`);
 		}
 		let i = {
 			id: t,
-			name: ut(e),
+			name: dt(e),
 			...r,
 			added: this.now()
 		};
@@ -980,31 +986,31 @@ var ut = (e) => (e instanceof File ? e.name.replace(/\.[^.]+$/, "").trim() : "")
 };
 //#endregion
 //#region src/Overlay.tsx
-function ft(e) {
-	let { toImage: t, radiusToScreen: n } = _.develop.useDevelopOverlay(), r = x()(), i = g.useRef(null), [a, o] = g.useState(null), [s, c] = g.useState(null), l = r.tool;
-	g.useEffect(() => _.develop.setCanvasCursor("crosshair", { priority: 20 }), []);
+function pt(e) {
+	let { toImage: t, radiusToScreen: n } = y.develop.useDevelopOverlay(), r = S()(), i = v.useRef(null), [a, o] = v.useState(null), [s, c] = v.useState(null), l = r.tool;
+	v.useEffect(() => y.develop.setCanvasCursor("crosshair", { priority: 20 }), []);
 	let u = n ? n(r.brushSize) : 0, d = (e) => {
 		if (!t) return null;
 		let n = t(e.x, e.y);
 		return [
-			G(n.x),
-			G(n.y),
-			G(r.brushSize)
+			q(n.x),
+			q(n.y),
+			q(r.brushSize)
 		];
 	}, f = (e) => {
 		if (e.button !== 0 || !i.current || l === "none") return;
-		let t = _.develop.framePoint(i.current, e.clientX, e.clientY), n = d(t);
+		let t = y.develop.framePoint(i.current, e.clientX, e.clientY), n = d(t);
 		if (!n) return;
 		i.current.setPointerCapture(e.pointerId);
-		let r = j(l, n), a = qe(F());
+		let r = F(l, n), a = qe(de());
 		o({
 			stroke: r,
 			before: a,
 			last: t
-		}), N([...a, r]);
+		}), L([...a, r]);
 	}, p = (e) => {
 		if (!i.current) return;
-		let t = _.develop.framePoint(i.current, e.clientX, e.clientY);
+		let t = y.develop.framePoint(i.current, e.clientX, e.clientY);
 		if (c(t), !a || Math.hypot(t.x - a.last.x, t.y - a.last.y) < Math.max(2, u * .25)) return;
 		let n = d(t);
 		if (!n) return;
@@ -1016,12 +1022,12 @@ function ft(e) {
 			...a,
 			stroke: r,
 			last: t
-		}), N([...a.before, r]);
+		}), L([...a.before, r]);
 	}, m = () => {
 		let e = a;
-		o(null), e && l !== "none" && P([...e.before, e.stroke], M(l));
+		o(null), e && l !== "none" && ue([...e.before, e.stroke], I(l));
 	};
-	return /* @__PURE__ */ g.createElement("div", {
+	return /* @__PURE__ */ v.createElement("div", {
 		ref: i,
 		onPointerDown: f,
 		onPointerMove: p,
@@ -1033,7 +1039,7 @@ function ft(e) {
 			inset: 0,
 			touchAction: "none"
 		}
-	}, l !== "none" && /* @__PURE__ */ g.createElement(_.develop.BrushCursor, {
+	}, l !== "none" && /* @__PURE__ */ v.createElement(y.develop.BrushCursor, {
 		at: r.brushPreview ? "centre" : s,
 		size: r.brushSize,
 		feather: r.brushFeather,
@@ -1042,7 +1048,7 @@ function ft(e) {
 }
 //#endregion
 //#region src/Panel.tsx
-var pt = "Sky Replacement", J = {
+var mt = "Sky Replacement", Y = {
 	detect: "Find the sky and any water in the photo. The first time, this downloads the sky model (PP-MobileSeg, about 24 MB) and keeps it.",
 	add: "Add sky photos to your library: JPEG, PNG, WebP or AVIF. They are kept on this computer.",
 	noSky: "Take the new sky off this photo. Its settings and brush strokes are kept.",
@@ -1069,15 +1075,11 @@ var pt = "Sky Replacement", J = {
 	removeWater: "Paint where something was taken for water that isn't.",
 	size: "The brush's size.",
 	brushFeather: "How softly the brush's edge fades.",
-	strength: "How far one stroke moves the mask."
-};
-function Y(e) {
-	return /* @__PURE__ */ g.createElement("div", { title: e.title }, e.children);
-}
-var mt = () => x().setState({ brushPreview: !1 });
-function ht(e) {
-	let [t, n] = g.useState(null);
-	return g.useEffect(() => {
+	strength: "The brush's opacity: how far one stroke moves the mask."
+}, ht = (e, t) => Number((Math.round(e / t) * t).toFixed((String(t).split(".")[1] ?? "").length)), gt = () => S().setState({ brushPreview: !1 });
+function _t(e) {
+	let [t, n] = v.useState(null);
+	return v.useEffect(() => {
 		if (!e) return;
 		let t = !0, r = [], i = async () => {
 			let i = await e.library.list();
@@ -1097,63 +1099,58 @@ function ht(e) {
 		};
 	}, [e]), t;
 }
-function gt(e) {
-	let [t, n] = g.useState(0);
-	return g.useEffect(() => e?.onChange(() => n((e) => e + 1)), [e]), t;
+function vt(e) {
+	let [t, n] = v.useState(0);
+	return v.useEffect(() => e?.onChange(() => n((e) => e + 1)), [e]), t;
 }
-function _t() {
-	let { Slider: e } = _.components, { Button: t, ProgressBar: n, Row: r, Section: i, Stack: a, TextInput: o, Toggle: d, tokens: m } = _.ui, h = _.develop.brush.defaults, v = _.develop.useParamScope(), y = v.getParams(), b = f(y), S = p(y), C = x()(), w = _.develop.useCanvasToolHeld() ? C.tool : "none", T = re();
-	gt(T);
-	let ne = ht(T), E = ne ?? [], D = g.useRef(null), [O, ie] = g.useState(null);
+function yt() {
+	let { Slider: e } = y.components, { Button: t, ProgressBar: n, Row: r, Section: i, Stack: a, TextInput: o, Toggle: f, tokens: h } = y.ui, g = y.develop.brush.defaults, _ = y.develop.useParamScope(), b = _.getParams(), ee = p(b), x = m(b), C = S()(), w = y.develop.useCanvasToolHeld() ? C.tool : "none", T = re();
+	vt(T);
+	let E = _t(T), D = E ?? [], O = v.useRef(null), [k, A] = v.useState(null);
 	if (!T) return null;
-	let k = T.openMask() !== null, le = T.ownStrokes(y), A = E.find((e) => e.sky.id === S)?.sky ?? null, j = !!C.busy, M = (t) => /* @__PURE__ */ g.createElement(Y, {
+	let j = T.openMask() !== null, M = T.ownStrokes(b), N = D.find((e) => e.sky.id === x)?.sky ?? null, P = !!C.busy, F = (t) => /* @__PURE__ */ v.createElement(e, {
 		key: t,
-		title: J[t]
-	}, /* @__PURE__ */ g.createElement(e, {
+		title: Y[t],
 		label: u[t],
-		value: b[t],
+		value: ht(ee[t], l[t].step),
 		min: l[t].min,
 		max: l[t].max,
 		step: l[t].step,
 		defaultValue: c[t],
-		onChange: (e) => v.setParams({ [s[t]]: e }),
-		onCommit: () => v.commit(`${pt}: ${u[t]}`)
-	})), N = (e) => /* @__PURE__ */ g.createElement(t, {
+		onChange: (e) => _.setParams({ [s[t]]: e }),
+		onCommit: () => _.commit(`${mt}: ${d[t]}`)
+	}), I = (e) => /* @__PURE__ */ v.createElement(t, {
 		key: e,
 		variant: "secondary",
 		size: "sm",
 		active: w === e,
-		title: J[e],
-		onClick: () => ue(w === e ? "none" : e)
-	}, te[e]), P = /* @__PURE__ */ g.createElement(g.Fragment, null, ee(C.busy) && /* @__PURE__ */ g.createElement(a, { gap: 4 }, /* @__PURE__ */ g.createElement("span", { style: {
-		color: m.textSecondary,
-		fontSize: 11
-	} }, ee(C.busy)), /* @__PURE__ */ g.createElement(n, { indeterminate: !0 })), C.error && /* @__PURE__ */ g.createElement(r, {
+		title: Y[e],
+		onClick: () => ce(w === e ? "none" : e)
+	}, ne[e]), L = te(C.busy), ue = /* @__PURE__ */ v.createElement(v.Fragment, null, L && /* @__PURE__ */ v.createElement(a, { gap: 4 }, /* @__PURE__ */ v.createElement("span", { style: { color: h.textSecondary } }, L), /* @__PURE__ */ v.createElement(n, {
+		indeterminate: !0,
+		label: L
+	})), C.error && /* @__PURE__ */ v.createElement(r, {
 		gap: 6,
 		align: "flex-start"
-	}, /* @__PURE__ */ g.createElement("span", { style: {
-		color: m.textSecondary,
-		fontSize: 11,
+	}, /* @__PURE__ */ v.createElement("span", { style: {
+		color: h.textSecondary,
 		flex: 1
-	} }, C.error), /* @__PURE__ */ g.createElement(t, {
+	} }, C.error), /* @__PURE__ */ v.createElement(t, {
 		variant: "ghost",
 		size: "sm",
 		"aria-label": "Dismiss",
-		onClick: () => x().setState({ error: null })
-	}, "✕")), S && ne && !A && /* @__PURE__ */ g.createElement("span", { style: {
-		color: m.textSecondary,
-		fontSize: 11
-	} }, "This photo's sky isn't in your library on this computer.")), F = /* @__PURE__ */ g.createElement(i, {
+		onClick: () => S().setState({ error: null })
+	}, "✕")), x && E && !N && /* @__PURE__ */ v.createElement("span", { style: { color: h.textSecondary } }, "This photo's sky isn't in your library on this computer.")), de = /* @__PURE__ */ v.createElement(i, {
 		title: "Skies",
-		right: /* @__PURE__ */ g.createElement(t, {
+		right: /* @__PURE__ */ v.createElement(t, {
 			variant: "ghost",
 			size: "sm",
-			title: J.add,
-			disabled: j,
-			onClick: () => D.current?.click()
+			title: Y.add,
+			disabled: P,
+			onClick: () => O.current?.click()
 		}, "Add skies…")
-	}, /* @__PURE__ */ g.createElement("input", {
-		ref: D,
+	}, /* @__PURE__ */ v.createElement("input", {
+		ref: O,
 		type: "file",
 		accept: "image/jpeg,image/png,image/webp,image/avif",
 		multiple: !0,
@@ -1161,9 +1158,9 @@ function _t() {
 		"aria-label": "Add skies",
 		onChange: (e) => {
 			let t = [...e.currentTarget.files ?? []];
-			e.currentTarget.value = "", t.length > 0 && ce(t);
+			e.currentTarget.value = "", t.length > 0 && se(t);
 		}
-	}), /* @__PURE__ */ g.createElement("div", {
+	}), /* @__PURE__ */ v.createElement("div", {
 		role: "listbox",
 		"aria-label": "Skies",
 		style: {
@@ -1171,144 +1168,151 @@ function _t() {
 			gridTemplateColumns: "repeat(3, 1fr)",
 			gap: 4
 		}
-	}, E.map(({ sky: e, url: t }) => /* @__PURE__ */ g.createElement("button", {
+	}, D.map(({ sky: e, url: t }) => /* @__PURE__ */ v.createElement("button", {
 		key: e.id,
 		role: "option",
-		"aria-selected": e.id === S,
+		"aria-selected": e.id === x,
 		title: e.name,
-		disabled: j,
-		onClick: () => void oe(e.id, e.name),
+		disabled: P,
+		onClick: () => void ae(e.id, e.name),
 		style: {
 			padding: 0,
 			aspectRatio: "3 / 2",
 			background: `center / cover no-repeat url("${t}")`,
-			border: `2px solid ${e.id === S ? m.accent : "transparent"}`,
+			border: `2px solid ${e.id === x ? h.accent : "transparent"}`,
 			borderRadius: 3,
 			cursor: "pointer"
 		}
-	}))), A && /* @__PURE__ */ g.createElement(r, {
+	}))), N && /* @__PURE__ */ v.createElement(r, {
 		gap: 6,
 		style: { marginTop: 6 }
-	}, /* @__PURE__ */ g.createElement("div", {
-		title: J.rename,
-		style: { flex: 1 }
-	}, /* @__PURE__ */ g.createElement(o, {
+	}, /* @__PURE__ */ v.createElement(o, {
+		title: Y.rename,
+		style: {
+			flex: 1,
+			minWidth: 0
+		},
 		"aria-label": "Sky name",
-		value: O ?? A.name,
-		onChange: ie,
+		value: k ?? N.name,
+		onChange: A,
 		onBlur: () => {
-			O !== null && T.library.rename(A.id, O), ie(null);
+			k !== null && T.library.rename(N.id, k), A(null);
 		},
 		onKeyDown: (e) => e.key === "Enter" && e.currentTarget.blur()
-	})), /* @__PURE__ */ g.createElement(t, {
+	}), /* @__PURE__ */ v.createElement(t, {
 		variant: "ghost",
 		size: "sm",
-		title: J.remove,
-		onClick: () => void T.library.remove(A.id)
+		title: Y.remove,
+		onClick: () => void T.library.remove(N.id)
 	}, "Remove")));
-	return !k && !S ? /* @__PURE__ */ g.createElement(a, {
-		gap: 8,
-		style: { padding: 8 }
-	}, /* @__PURE__ */ g.createElement(r, { gap: 6 }, /* @__PURE__ */ g.createElement(t, {
-		variant: "primary",
-		size: "sm",
-		title: J.detect,
-		disabled: j,
-		onClick: () => void ae()
-	}, "Detect sky")), F, P) : /* @__PURE__ */ g.createElement(a, {
-		gap: 8,
-		style: { padding: 8 }
-	}, !k && /* @__PURE__ */ g.createElement(r, { gap: 6 }, /* @__PURE__ */ g.createElement(t, {
-		variant: "primary",
-		size: "sm",
-		title: J.detect,
-		disabled: j,
-		onClick: () => void ae()
-	}, "Detect sky")), F, S && /* @__PURE__ */ g.createElement(g.Fragment, null, M("amount"), /* @__PURE__ */ g.createElement(i, {
-		title: "Sky",
-		right: /* @__PURE__ */ g.createElement(t, {
-			variant: "ghost",
-			size: "sm",
-			title: J.noSky,
-			disabled: j,
-			onClick: () => void se()
-		}, "No sky")
-	}, /* @__PURE__ */ g.createElement(a, { gap: 6 }, M("exposure"), M("scale"), M("posX"), M("posY"), /* @__PURE__ */ g.createElement("div", { title: J.flip }, /* @__PURE__ */ g.createElement(d, {
-		label: "Flip",
-		checked: b.flip > .5,
-		onChange: (e) => {
-			v.setParams({ [s.flip]: +!!e }), v.commit(`${pt}: Flip`);
-		}
-	}))))), /* @__PURE__ */ g.createElement(i, {
-		title: "Edge",
-		right: le.length > 0 ? /* @__PURE__ */ g.createElement(t, {
-			variant: "ghost",
-			size: "sm",
-			title: J.clear,
-			onClick: () => void T.paint([], `${pt}: Clear strokes`)
-		}, "Clear") : null
-	}, /* @__PURE__ */ g.createElement(a, { gap: 6 }, M("edge"), M("feather"), M("horizonBlend"), /* @__PURE__ */ g.createElement(r, {
+	return !j && !x ? /* @__PURE__ */ v.createElement(a, {
 		gap: 6,
-		style: { flexWrap: "wrap" }
-	}, N("addSky"), N("removeSky"), N("addWater"), N("removeWater")), w !== "none" && /* @__PURE__ */ g.createElement(g.Fragment, null, /* @__PURE__ */ g.createElement(Y, { title: J.size }, /* @__PURE__ */ g.createElement(e, {
+		style: { padding: 12 }
+	}, /* @__PURE__ */ v.createElement(r, { gap: 6 }, /* @__PURE__ */ v.createElement(t, {
+		variant: "primary",
+		size: "sm",
+		title: Y.detect,
+		disabled: P,
+		onClick: () => void ie()
+	}, "Detect sky")), de, ue) : /* @__PURE__ */ v.createElement(a, {
+		gap: 6,
+		style: { padding: 12 }
+	}, !j && /* @__PURE__ */ v.createElement(r, { gap: 6 }, /* @__PURE__ */ v.createElement(t, {
+		variant: "primary",
+		size: "sm",
+		title: Y.detect,
+		disabled: P,
+		onClick: () => void ie()
+	}, "Detect sky")), de, x && /* @__PURE__ */ v.createElement(v.Fragment, null, F("amount"), /* @__PURE__ */ v.createElement(i, {
+		title: "Sky",
+		right: /* @__PURE__ */ v.createElement(t, {
+			variant: "ghost",
+			size: "sm",
+			title: Y.noSky,
+			disabled: P,
+			onClick: () => void oe()
+		}, "No sky")
+	}, /* @__PURE__ */ v.createElement(a, { gap: 2 }, F("exposure"), F("scale"), F("posX"), F("posY"), /* @__PURE__ */ v.createElement(f, {
+		title: Y.flip,
+		label: "Flip",
+		checked: ee.flip > .5,
+		onChange: (e) => {
+			_.setParams({ [s.flip]: +!!e }), _.commit(`${mt}: Flip`);
+		}
+	})))), /* @__PURE__ */ v.createElement(i, {
+		title: "Edge",
+		right: M.length > 0 ? /* @__PURE__ */ v.createElement(t, {
+			variant: "ghost",
+			size: "sm",
+			title: Y.clear,
+			onClick: () => void T.paint([], `${mt}: Clear strokes`)
+		}, "Clear") : null
+	}, /* @__PURE__ */ v.createElement(a, { gap: 2 }, F("edge"), F("feather"), F("horizonBlend"), /* @__PURE__ */ v.createElement(r, {
+		gap: 6,
+		wrap: !0
+	}, I("addSky"), I("removeSky"), I("addWater"), I("removeWater")), w !== "none" && /* @__PURE__ */ v.createElement(v.Fragment, null, /* @__PURE__ */ v.createElement(e, {
+		title: Y.size,
 		label: "Size",
 		value: Math.round(C.brushSize * 100),
 		min: 1,
 		max: 50,
 		step: 1,
-		defaultValue: Math.round(h.size * 100),
-		onChange: (e) => x().setState({
+		defaultValue: Math.round(g.size * 100),
+		onChange: (e) => S().setState({
 			brushSize: e / 100,
 			brushPreview: !0
 		}),
-		onCommit: mt
-	})), /* @__PURE__ */ g.createElement(Y, { title: J.brushFeather }, /* @__PURE__ */ g.createElement(e, {
+		onCommit: gt
+	}), /* @__PURE__ */ v.createElement(e, {
+		title: Y.brushFeather,
 		label: "Feather",
 		value: Math.round(C.brushFeather * 100),
 		min: 0,
 		max: 100,
 		step: 1,
-		defaultValue: Math.round(h.feather * 100),
-		onChange: (e) => x().setState({
+		defaultValue: Math.round(g.feather * 100),
+		onChange: (e) => S().setState({
 			brushFeather: e / 100,
 			brushPreview: !0
 		}),
-		onCommit: mt
-	})), /* @__PURE__ */ g.createElement(Y, { title: J.strength }, /* @__PURE__ */ g.createElement(e, {
-		label: "Strength",
+		onCommit: gt
+	}), /* @__PURE__ */ v.createElement(e, {
+		title: Y.strength,
+		label: "Opacity",
 		value: Math.round(C.brushAmount * 100),
 		min: 1,
 		max: 100,
 		step: 1,
 		defaultValue: 100,
-		onChange: (e) => x().setState({ brushAmount: e / 100 })
-	}))), /* @__PURE__ */ g.createElement("div", { title: J.showMask }, /* @__PURE__ */ g.createElement(d, {
+		onChange: (e) => S().setState({ brushAmount: e / 100 })
+	})), /* @__PURE__ */ v.createElement(f, {
+		title: Y.showMask,
 		label: "Show mask",
 		checked: C.showMask,
-		onChange: de
-	})))), S && /* @__PURE__ */ g.createElement(g.Fragment, null, /* @__PURE__ */ g.createElement(i, { title: "Relight" }, /* @__PURE__ */ g.createElement(a, { gap: 6 }, M("relightBrightness"), M("relightColour"))), /* @__PURE__ */ g.createElement(i, { title: "Reflection" }, /* @__PURE__ */ g.createElement(a, { gap: 6 }, M("reflection"), M("ripple")))), P);
+		onChange: le
+	}))), x && /* @__PURE__ */ v.createElement(v.Fragment, null, /* @__PURE__ */ v.createElement(i, { title: "Relight" }, /* @__PURE__ */ v.createElement(a, { gap: 2 }, F("relightBrightness"), F("relightColour"))), /* @__PURE__ */ v.createElement(i, { title: "Reflection" }, /* @__PURE__ */ v.createElement(a, { gap: 2 }, F("reflection"), F("ripple")))), ue);
 }
 //#endregion
 //#region src/seg/store.ts
-var vt = "sky-replacement", yt = "models", bt = "skies";
+var bt = "sky-replacement", xt = "models", St = "skies";
 function X(e) {
 	return new Promise((t, n) => {
 		e.onsuccess = () => t(e.result), e.onerror = () => n(e.error ?? /* @__PURE__ */ Error("IndexedDB request failed"));
 	});
 }
-var xt = null;
-function St(e) {
-	return xt ??= new Promise((t, n) => {
-		let r = e.open(vt, 1);
+var Ct = null;
+function wt(e) {
+	return Ct ??= new Promise((t, n) => {
+		let r = e.open(bt, 1);
 		r.onupgradeneeded = () => {
-			r.result.createObjectStore(yt), r.result.createObjectStore(bt);
+			r.result.createObjectStore(xt), r.result.createObjectStore(St);
 		}, r.onsuccess = () => t(r.result), r.onerror = () => {
-			xt = null, n(r.error ?? /* @__PURE__ */ Error("IndexedDB wouldn't open"));
+			Ct = null, n(r.error ?? /* @__PURE__ */ Error("IndexedDB wouldn't open"));
 		};
 	});
 }
-function Ct(e, t = indexedDB) {
-	let n = async (n) => (await St(t)).transaction(e, n).objectStore(e);
+function Tt(e, t = indexedDB) {
+	let n = async (n) => (await wt(t)).transaction(e, n).objectStore(e);
 	return {
 		get: async (e) => await X((await n("readonly")).get(e)) ?? null,
 		put: async (e, t) => void await X((await n("readwrite")).put(t, e)),
@@ -1316,7 +1320,7 @@ function Ct(e, t = indexedDB) {
 		all: async () => await X((await n("readonly")).getAll())
 	};
 }
-function wt() {
+function Et() {
 	let e = /* @__PURE__ */ new Map();
 	return {
 		get: async (t) => e.get(t) ?? null,
@@ -1325,7 +1329,7 @@ function wt() {
 		all: async () => [...e.values()]
 	};
 }
-function Tt(e) {
+function Dt(e) {
 	return {
 		hasModel: async (t) => await e.get(t) !== null,
 		getModel: async (t) => {
@@ -1341,7 +1345,7 @@ function Tt(e) {
 var Z = (e) => {
 	let t = e.toPrecision(9);
 	return /[.e]/.test(t) ? t : `${t}.0`;
-}, Et = `
+}, Ot = `
 float srLuma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 vec3 srLin(vec3 s) {
   return mix(s / 12.92, pow((s + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s));
@@ -1389,8 +1393,8 @@ vec3 srRelight(vec3 oldS, vec3 newS, float ev, float rb, float rc, float a) {
   vec3 tint = pow((max(newS, vec3(1e-6)) / lnRaw) / (max(oldS, vec3(1e-6)) / lo), vec3(k));
   return gB * tint / max(srLuma(tint), 1e-6);
 }
-`, Dt = `precision highp int;
-${Et}`, Ot = `
+`, kt = `precision highp int;
+${Ot}`, At = `
 vec4 srOut = vec4(1.0, 1.0, 1.0, 0.0);
 vec2 srUv = vUv;
 float srWl = geo.z;
@@ -1422,7 +1426,7 @@ if (geo.w > 0.5 && srUv.y > srWl && srMaskOk() && srSkyOk()) {
 }
 c = srOut;
 `;
-function kt(e) {
+function jt(e) {
 	return `
 if (srMaskOk()) {
   vec4 srM = textureLod(mask, srcUv, 0.0);
@@ -1445,12 +1449,12 @@ if (srMaskOk()) {
 }
 //#endregion
 //#region src/stage.ts
-function At(e) {
+function Mt(e) {
 	let t = 0;
 	for (let n = 0; n < e.length; n++) t = (t << 5) - t + e.charCodeAt(n) | 0;
 	return `u_${(t >>> 0).toString(36).slice(0, 4)}_stageResult`;
 }
-var jt = (e) => ({
+var Nt = (e) => ({
 	key: e,
 	glslType: "float",
 	default: c[e],
@@ -1459,8 +1463,8 @@ var jt = (e) => ({
 		max: l[e].max,
 		step: l[e].step
 	},
-	label: u[e]
-}), Mt = (e, t) => ({
+	label: d[e]
+}), Pt = (e, t) => ({
 	key: e,
 	glslType: "vec4",
 	default: [
@@ -1471,17 +1475,17 @@ var jt = (e) => ({
 	],
 	label: t,
 	computed: !0
-}), Nt = Mt("geo", "Horizon"), Pt = [
-	...Object.keys(c).map(jt),
-	Nt,
-	Mt("oldSky", "Photo's sky colour"),
-	Mt("newSky", "New sky colour"),
+}), Ft = Pt("geo", "Horizon"), It = [
+	...Object.keys(c).map(Nt),
+	Ft,
+	Pt("oldSky", "Photo's sky colour"),
+	Pt("newSky", "New sky colour"),
 	{
 		key: "view",
 		glslType: "float",
 		default: 0
 	}
-], Ft = [
+], Lt = [
 	"amount",
 	"exposure",
 	"scale",
@@ -1493,7 +1497,7 @@ var jt = (e) => ({
 	"reflection",
 	"ripple"
 ];
-function It() {
+function Rt() {
 	return {
 		id: t,
 		name: "Sky Replacement",
@@ -1504,9 +1508,9 @@ function It() {
 			encoding: "linear",
 			primaries: "rec709"
 		},
-		glsl: kt(At(t)),
-		helpers: Et,
-		uniforms: Pt,
+		glsl: jt(Mt(t)),
+		helpers: Ot,
+		uniforms: It,
 		textures: [{
 			key: i,
 			kind: "dynamic",
@@ -1517,13 +1521,13 @@ function It() {
 		}],
 		passes: [{
 			channels: 4,
-			glsl: Ot,
-			helpers: Dt,
+			glsl: At,
+			helpers: kt,
 			iterations: {
 				key: "reflection",
 				max: 1
 			},
-			uniforms: [...Ft.map(jt), Nt]
+			uniforms: [...Lt.map(Nt), Ft]
 		}],
 		dormantWhen: {
 			amount: 0,
@@ -1535,8 +1539,8 @@ function It() {
 }
 //#endregion
 //#region src/index.tsx
-var Lt = `${e}.panel`, Rt = 512, Q = null, $ = [];
-function zt(e) {
+var zt = `${e}.panel`, Bt = 512, Q = null, $ = [];
+function Vt(e) {
 	let n = () => e.stores.useDevelopStore.getState();
 	return {
 		photo: (t) => e.stores.useCatalogStore.getState().photos.find((e) => e.id === t),
@@ -1556,7 +1560,7 @@ function zt(e) {
 		captureMask: async () => {
 			let t = await e.develop.captureFloatFrame(n().params, {
 				point: "mask",
-				maxEdge: Rt
+				maxEdge: Bt
 			});
 			return t ? {
 				data: t.data,
@@ -1567,34 +1571,34 @@ function zt(e) {
 		network: e.network
 	};
 }
-function Bt() {
+function Ht() {
 	return typeof indexedDB > "u" ? {
-		models: wt(),
-		skies: wt()
+		models: Et(),
+		skies: Et()
 	} : {
-		models: Ct(yt),
-		skies: Ct(bt)
+		models: Tt(xt),
+		skies: Tt(St)
 	};
 }
-function Vt() {
-	let e = _.stores.useDevelopStore.getState();
-	e.setDynParams(h()), e.commitEdit("Sky Replacement reset");
+function Ut() {
+	let e = y.stores.useDevelopStore.getState();
+	e.setDynParams(_()), e.commitEdit("Sky Replacement reset");
 }
-function Ht(e) {
-	v(e), Q?.dispose();
-	let n = Bt(), r = new dt(n.skies, st);
-	Q = new it(zt(e), Tt(n.models), r), T(Q, ft), e.registerProcessingStage(It()), e.setStageTextureProvider(t, i, Q.provideMask), e.setStageTextureProvider(t, "sky", Q.provideSky), e.registerPanel({
-		id: Lt,
+function Wt(e) {
+	b(e), Q?.dispose();
+	let n = Ht(), r = new ft(n.skies, ct);
+	Q = new at(Vt(e), Dt(n.models), r), E(Q, pt), e.registerProcessingStage(Rt()), e.setStageTextureProvider(t, i, Q.provideMask), e.setStageTextureProvider(t, "sky", Q.provideSky), e.registerPanel({
+		id: zt,
 		title: "Sky Replacement",
-		component: _t,
+		component: yt,
 		defaultDock: {
 			module: "develop",
 			direction: "right",
 			width: 280
 		},
 		modules: ["develop"],
-		onReset: Vt
-	}), ie().catch(() => void 0);
+		onReset: Ut
+	}), j().catch(() => void 0);
 	for (let e of $) e();
 	let a = Q, o = () => void a.syncOpen(), c = () => void a.refreshValues(), l = (e, t) => e.history !== t.history || e.historyIndex !== t.historyIndex;
 	$ = [
@@ -1608,14 +1612,14 @@ function Ht(e) {
 			r && r !== e.stores.useDevelopStore.getState().photoId && e.dropStageTextureVariants(t, i, r);
 		}),
 		r.onChange(() => e.dropStageTextureVariants(t, "sky")),
-		a.onError((e) => x().setState({ error: e }))
+		a.onError((e) => S().setState({ error: e }))
 	], c();
 }
-function Ut() {
+function Gt() {
 	for (let e of $) e();
-	$ = [], ue("none"), de(!1), Q?.dispose(), Q = null, ne(), S();
+	$ = [], ce("none"), le(!1), Q?.dispose(), Q = null, D(), C();
 }
 //#endregion
-export { Lt as PANEL_ID, Ht as activate, Ut as deactivate, zt as hostFor };
+export { zt as PANEL_ID, Wt as activate, Gt as deactivate, Vt as hostFor };
 
 //# sourceMappingURL=index.js.map

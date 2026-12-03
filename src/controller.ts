@@ -17,7 +17,7 @@ import { horizonOf, waterlineOf } from "./placement";
 import type { Rgba, SkyLibrary } from "./library/library";
 import { skyTexture } from "./library/texture";
 import { newSkyMean, oldSkyMean, type FloatPixels } from "./means";
-import { PARAM, START_AMOUNT, readParams, readVec4, skyOf, type Vec4 } from "./params";
+import { PARAM, START_AMOUNT, readParams, readVec4, skyOf, type Bag, type Vec4 } from "./params";
 import { WorkerEstimator, type Pixels, type SkyEstimator } from "./seg/estimator";
 import { MASK_DATA_KEY, decodeMask, encodeMask, hash32, maskTexture, type SkyMask } from "./seg/mask";
 import { MODEL, downloadModel, loadModel } from "./seg/model-file";
@@ -26,7 +26,6 @@ import { applyStrokes, readStrokes, type MaskStroke } from "./seg/strokes";
 import type { CatalogPhoto, NetworkAPI, StageTextureData } from "./safelight";
 
 export type PhotoRecord = Pick<CatalogPhoto, "id" | "copyOf" | "relPath" | "fileSize" | "rotation">;
-type Bag = Readonly<Record<string, unknown>>;
 
 /** What the controller needs of Safelight (index.tsx wires the real API). */
 export interface ControllerHost {

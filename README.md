@@ -7,9 +7,10 @@ The sky and water are found on your computer, by a small model that runs on the 
 ## How to use it
 
 1. Open **Sky Replacement** in Develop.
-2. Click **Add skies…** and choose sky photos: JPEG, PNG, WebP or AVIF. They are kept in your library on this computer, brought down to 4096 px on the long edge.
-3. Click a sky. The first time, Sky Replacement downloads its sky model (about 24 MB) and keeps it, then finds the photo's sky and water. It looks at the whole photo and then at it in overlapping parts, so a lighthouse, a mast or a spire stays whole. That takes a few seconds and happens once per photo: the result is kept with the photo.
-4. Adjust the new sky:
+2. Click **Detect sky** to find the photo's sky and water. The first time, Sky Replacement downloads its sky model (about 24 MB) and keeps it. It looks at the whole photo and then at it in overlapping parts, so a lighthouse, a mast or a spire stays whole. That takes a few seconds and happens once per photo: the result is kept with the photo. Choosing a sky on a photo that hasn't been detected yet runs the detection first.
+3. Click **Add skies…** and choose sky photos: JPEG, PNG, WebP or AVIF. They are kept in your library on this computer, brought down to 4096 px on the long edge.
+4. Click a sky to lay it over the photo. Below the skies, the chosen sky's name can be edited, and **Remove** takes it out of your library. **No sky** takes the new sky off the photo; its settings and brush strokes are kept.
+5. Adjust the new sky:
    - **Amount**: how much of the new sky, its relight and its reflection is laid over the photo.
    - **Sky exposure**: brighter or darker, in stops.
    - **Scale**, **Horizontal** and **Vertical**: the sky sits with its bottom on the horizon and covers the frame; Scale enlarges it about the horizon, and the other two move it as far as it reaches past the frame.
@@ -18,13 +19,14 @@ The sky and water are found on your computer, by a small model that runs on the 
 ### The edge
 
 - **Edge** grows or shrinks the sky's outline, and **Feather** softens it.
-- **Horizon blend** fades the new sky into the photo's own just above the horizon, so the haze there stays.
+- **Horizon** fades the new sky into the photo's own just above the horizon, so the haze there stays.
 - **Show mask** draws the sky in blue and the water in green over the photo. Only the view changes.
-- **Add sky**, **Remove sky**, **Add water** and **Remove water** are brushes for where the detection is wrong. Each stroke is one undo step; **Clear** removes them all. Use Add water for wet sand, puddles or anything else that mirrors the sky.
+- **Add sky**, **Remove sky**, **Add water** and **Remove water** are brushes for where the detection is wrong. Use Add water for wet sand, puddles or anything else that mirrors the sky. While a brush is held, **Size**, **Feather** and **Opacity** set its size, how softly its edge fades, and how far one stroke moves the mask.
+- Each stroke is one undo step; **Clear** removes them all.
 
 ### Relight and reflection
 
-- **Relight brightness** and **Relight colour** move the rest of the photo toward the new sky's light. At 100 % the scene moves half of the way the sky did: a sky two stops darker darkens it by one stop.
+- **Brightness** and **Colour** under Relight move the rest of the photo toward the new sky's light. At 100 % the scene moves half of the way the sky did: a sky two stops darker darkens it by one stop.
 - **Reflection** shows the new sky in the water. The water's own ripples and shading are kept, and only what it reflects of the sky changes, so reflected mountains or boats stay as they are.
 - **Ripple blur** softens the reflection up and down, as moving water does.
 

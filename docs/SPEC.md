@@ -15,10 +15,10 @@ Agreed 2026-11-29 (model: PP-MobileSeg; mask brush in v1). Built the same day.
 - **Control Points**: computed uniforms sampled from the `"mask"` capture
   (`captureFloatFrame`), riding the bag without counting as an edit. The
   relight's "old sky" colour is taken the same way.
-- Core seams used, all in 3.2.8: `perPhoto` dynamic textures,
+- Core seams used: `perPhoto` dynamic textures,
   `setStageTextureProvider` with a bag-named variant, `putPhotoData` /
-  `getPhotoData`, computed uniforms, `dataKeys`, passes with `reads: "current"`.
-  No core change is expected.
+  `getPhotoData`, computed uniforms, `dataKeys`, passes with `reads: "current"`
+  (3.2.8); the Slider's and Toggle's own `title` tooltips (3.2.9).
 
 ## Behaviour
 
@@ -39,13 +39,13 @@ Agreed 2026-11-29 (model: PP-MobileSeg; mask brush in v1). Built the same day.
    **Position** (vertical, then horizontal), **Scale** (100 to 300 %) and
    **Flip** move it. The new sky shows only inside the mask.
 4. **Mask edge.** **Edge** grows or shrinks the mask and **Feather** softens
-   it. **Horizon blend** fades the new sky into the original over a band above
+   it. **Horizon** (Horizon blend) fades the new sky into the original over a band above
    the horizon, so the haze there is kept. **Show mask** overlays the mask in
    the live view only.
 5. **Sky look.** **Sky exposure** (−3 to +3 EV) and **Amount** (opacity,
    0–100 %). The sky photo is decoded as sRGB, linearised, and placed in
    scene-linear values at its own brightness, scaled by Sky exposure.
-6. **Relight.** **Relight brightness** and **Relight colour** (0–100 %,
+6. **Relight.** **Brightness** and **Colour** (0–100 %,
    default 50 %) move everything that isn't sky toward the new sky's
    light: brightness by up to half the EV difference between the new and
    old sky's mean, colour by up to half their chromaticity ratio, with
@@ -138,6 +138,18 @@ photo's edges by a grey guided filter (r 6, eps 4e-4).
 - Strokes are stamped with a hash of the photo's source when painted, and only
   that photo's strokes are applied. Unstamped strokes (from 1.0.0) still apply.
 - Detect sky shows whenever the photo has no mask, a pasted sky included.
+
+## 1.0.2
+
+- The panel follows the kit's spacing: slider groups at a 2 px gap, the panel
+  at 6 px. Status text takes the panel's type size, and the progress bar is
+  named after the work in hand.
+- Slider values show on their step (a preset's 0.15000000000000002 shows as
+  0.15); the stored value is left as it is.
+- The brush's opacity slider is labelled Opacity, as on the other brushes.
+- Sliders and switches carry their tooltips themselves (Safelight 3.2.9's
+  `title` on Slider and Toggle) rather than through a wrapping element. Needs
+  Safelight 3.2.9.
 
 ## Later
 

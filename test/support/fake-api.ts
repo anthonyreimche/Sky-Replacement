@@ -195,9 +195,9 @@ export function fakeApi(initial: Record<string, unknown> = {}): Rig {
     ui: {
       Button: passThrough("button"),
       Field: ({ label, children }: Props) => React.createElement("label", null, label as React.ReactNode, children),
-      ProgressBar: () => React.createElement("progress"),
+      ProgressBar: ({ label }: Props) => React.createElement("progress", { "aria-label": label }),
       Row: ({ children }: Props) => React.createElement("div", null, children),
-      Stack: ({ children }: Props) => React.createElement("div", null, children),
+      Stack: ({ children, style }: Props & { style?: React.CSSProperties }) => React.createElement("div", { style }, children),
       Section: ({ title, right, children }: Props) =>
         React.createElement("section", null, React.createElement("h3", null, title as React.ReactNode), right as React.ReactNode, children),
       Select: ({ value, onChange, options, ariaLabel, title, disabled }: Props & { onChange: (v: string) => void; options: { value: string; label: string }[] }) =>
@@ -208,8 +208,8 @@ export function fakeApi(initial: Record<string, unknown> = {}): Rig {
         ),
       TextInput: ({ value, onChange, ...rest }: Props & { onChange: (v: string) => void }) =>
         React.createElement("input", { ...rest, value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange(e.target.value) }),
-      Toggle: ({ checked, onChange, label }: Props & { checked: boolean; onChange: (v: boolean) => void }) =>
-        React.createElement("label", null, label as React.ReactNode, React.createElement("input", { type: "checkbox", checked, onChange: () => onChange(!checked) })),
+      Toggle: ({ checked, onChange, label, title }: Props & { checked: boolean; onChange: (v: boolean) => void; title?: string }) =>
+        React.createElement("label", { title }, label as React.ReactNode, React.createElement("input", { type: "checkbox", checked, onChange: () => onChange(!checked) })),
       tokens: {
         surface1: "var(--color-surface-1)",
         borderSubtle: "var(--color-border-subtle)",

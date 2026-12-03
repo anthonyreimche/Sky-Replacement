@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { PANEL_ID, activate, deactivate } from "../src/index";
 import { TIPS } from "../src/Panel";
 import { MASK_TEXTURE, PARAM, SKY_TEXTURE, STAGE_ID } from "../src/params";
-import { ui } from "../src/store";
+import { busyText, ui } from "../src/store";
 import { PHOTO_ID, fakeApi, type Rig } from "./support/fake-api";
 
 function start(initial: Record<string, unknown> = {}): Rig {
@@ -56,6 +56,14 @@ describe("a photo without a sky", () => {
     expect(rig.sliders(document.body)).toEqual([]);
   });
 
+  it("names the progress bar after the work in hand", () => {
+    const rig = start();
+    show(rig);
+    act(() => ui().setState({ busy: "detect" }));
+    expect(screen.getByRole("progressbar", { name: busyText("detect") ?? "" })).toBeTruthy();
+    expect(screen.getByText(busyText("detect") ?? "")).toBeTruthy();
+  });
+
   it("says why Detect sky couldn't run", async () => {
     const rig = start();
     show(rig);
@@ -79,9 +87,9 @@ describe("a photo with a sky", () => {
       "Vertical",
       "Edge",
       "Feather",
-      "Horizon blend",
-      "Relight brightness",
-      "Relight colour",
+      "Horizon",
+      "Brightness",
+      "Colour",
       "Reflection",
       "Ripple blur",
     ]);
@@ -90,6 +98,61 @@ describe("a photo with a sky", () => {
     exposure.onCommit?.();
     expect(rig.params()[PARAM.exposure]).toBe(1.5);
     expect(rig.commits).toContain("Sky Replacement: Sky exposure");
+  });
+
+  it("keeps every slider label short enough for core's label column", () => {
+    const rig = start(WITH_SKY);
+    show(rig);
+    fireEvent.click(screen.getByText("Add sky"));
+    const long = rig.sliders(document.body).map((s) => s.label).filter((l) => l.length > 12);
+    expect(long).toEqual([]);
+  });
+
+  it("names the history step of a shortened label by its section", () => {
+    const rig = start(WITH_SKY);
+    show(rig);
+    for (const label of ["Horizon", "Brightness", "Colour"]) {
+      const s = rig.sliders(document.body).find((x) => x.label === label);
+      act(() => s?.onChange(40));
+      s?.onCommit?.();
+    }
+    expect(rig.commits).toEqual(
+      expect.arrayContaining(["Sky Replacement: Horizon blend", "Sky Replacement: Relight brightness", "Sky Replacement: Relight colour"]),
+    );
+  });
+
+  it("insets the panel body 12 px, as core panels do", () => {
+    for (const initial of [{}, WITH_SKY]) {
+      const { container, unmount } = show(start(initial));
+      expect((container.firstElementChild as HTMLElement).style.padding).toBe("12px");
+      unmount();
+      deactivate();
+    }
+  });
+
+  it("shows each slider's value on its step, leaving the stored value as it is", () => {
+    const rig = start({ ...WITH_SKY, [PARAM.exposure]: 0.1 + 0.05, [PARAM.edge]: 12.4 });
+    show(rig);
+    const byLabel = new Map(rig.sliders(document.body).map((s) => [s.label, s.value]));
+    expect(byLabel.get("Sky exposure")).toBe(0.15);
+    expect(byLabel.get("Edge")).toBe(12);
+    expect(rig.params()[PARAM.exposure]).toBe(0.1 + 0.05);
+  });
+
+  it("gives every slider and switch its tooltip through the control itself", () => {
+    const rig = start(WITH_SKY);
+    show(rig);
+    fireEvent.click(screen.getByText("Add sky"));
+    const tips = rig.sliders(document.body).map((s) => [s.label, s.title]);
+    expect(tips).toContainEqual(["Sky exposure", TIPS.exposure]);
+    expect(tips).toContainEqual(["Edge", TIPS.edge]);
+    expect(tips).toContainEqual(["Feather", TIPS.feather]);
+    expect(tips).toContainEqual(["Size", TIPS.size]);
+    expect(tips).toContainEqual(["Feather", TIPS.brushFeather]);
+    expect(tips).toContainEqual(["Opacity", TIPS.strength]);
+    expect(tips.every(([, title]) => typeof title === "string" && title.length > 0)).toBe(true);
+    expect(screen.getByRole("checkbox", { name: /Flip/ }).closest("label")?.getAttribute("title")).toBe(TIPS.flip);
+    expect(screen.getByRole("checkbox", { name: /Show mask/ }).closest("label")?.getAttribute("title")).toBe(TIPS.showMask);
   });
 
   it("offers Detect sky while the photo's own sky isn't found (a sky pasted from another photo)", () => {
@@ -132,7 +195,7 @@ describe("the mask brushes and view", () => {
     fireEvent.click(screen.getByText("Add water"));
     expect(rig.tool()).not.toBeNull();
     expect(ui().getState().tool).toBe("addWater");
-    expect(rig.sliders(document.body).map((s) => s.label)).toContain("Strength");
+    expect(rig.sliders(document.body).map((s) => s.label)).toContain("Opacity");
     fireEvent.click(screen.getByText("Add water"));
     expect(rig.tool()).toBeNull();
   });

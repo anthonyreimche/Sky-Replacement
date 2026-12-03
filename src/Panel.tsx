@@ -2,11 +2,10 @@
 // The Develop panel: the sky library to pick from, then the new sky's place
 // and look, its edge (with the mask brushes), the relight and the reflection.
 
-import type { ReactNode } from "react";
 import { addSkies, chooseSky, detect, removeSky, runningController, setShowMask, setTool } from "./actions";
 import type { SkyController } from "./controller";
 import type { SkyRecord } from "./library/library";
-import { DEFAULTS, LABELS, PARAM, RANGES, readParams, skyOf, type SliderKey } from "./params";
+import { DEFAULTS, FULL_NAMES, LABELS, PARAM, RANGES, readParams, skyOf, type SliderKey } from "./params";
 import { React, api } from "./rt";
 import { busyText, TOOL_LABELS, ui, type Tool } from "./store";
 
@@ -39,12 +38,10 @@ export const TIPS: Record<SliderKey | "detect" | "add" | "noSky" | "rename" | "r
   removeWater: "Paint where something was taken for water that isn't.",
   size: "The brush's size.",
   brushFeather: "How softly the brush's edge fades.",
-  strength: "How far one stroke moves the mask.",
+  strength: "The brush's opacity: how far one stroke moves the mask.",
 };
 
-function Tip(props: { title: string; children: ReactNode }) {
-  return <div title={props.title}>{props.children}</div>;
-}
+const snap = (v: number, step: number) => Number((Math.round(v / step) * step).toFixed((String(step).split(".")[1] ?? "").length));
 
 const endPreview = () => ui().setState({ brushPreview: false });
 
@@ -104,18 +101,18 @@ export function SkyPanel() {
   const busy = !!state.busy;
 
   const slider = (key: SliderKey) => (
-    <Tip key={key} title={TIPS[key]}>
-      <Slider
-        label={LABELS[key]}
-        value={params[key]}
-        min={RANGES[key].min}
-        max={RANGES[key].max}
-        step={RANGES[key].step}
-        defaultValue={DEFAULTS[key]}
-        onChange={(v) => scope.setParams({ [PARAM[key]]: v })}
-        onCommit={() => scope.commit(`${TITLE}: ${LABELS[key]}`)}
-      />
-    </Tip>
+    <Slider
+      key={key}
+      title={TIPS[key]}
+      label={LABELS[key]}
+      value={snap(params[key], RANGES[key].step)}
+      min={RANGES[key].min}
+      max={RANGES[key].max}
+      step={RANGES[key].step}
+      defaultValue={DEFAULTS[key]}
+      onChange={(v) => scope.setParams({ [PARAM[key]]: v })}
+      onCommit={() => scope.commit(`${TITLE}: ${FULL_NAMES[key]}`)}
+    />
   );
 
   const brushButton = (t: Exclude<Tool, "none">) => (
@@ -124,24 +121,25 @@ export function SkyPanel() {
     </Button>
   );
 
+  const busyLabel = busyText(state.busy);
   const status = (
     <>
-      {busyText(state.busy) && (
+      {busyLabel && (
         <Stack gap={4}>
-          <span style={{ color: tokens.textSecondary, fontSize: 11 }}>{busyText(state.busy)}</span>
-          <ProgressBar indeterminate />
+          <span style={{ color: tokens.textSecondary }}>{busyLabel}</span>
+          <ProgressBar indeterminate label={busyLabel} />
         </Stack>
       )}
       {state.error && (
         <Row gap={6} align="flex-start">
-          <span style={{ color: tokens.textSecondary, fontSize: 11, flex: 1 }}>{state.error}</span>
+          <span style={{ color: tokens.textSecondary, flex: 1 }}>{state.error}</span>
           <Button variant="ghost" size="sm" aria-label="Dismiss" onClick={() => ui().setState({ error: null })}>
             ✕
           </Button>
         </Row>
       )}
       {chosen && loaded && !current && (
-        <span style={{ color: tokens.textSecondary, fontSize: 11 }}>This photo's sky isn't in your library on this computer.</span>
+        <span style={{ color: tokens.textSecondary }}>This photo's sky isn't in your library on this computer.</span>
       )}
     </>
   );
@@ -190,18 +188,18 @@ export function SkyPanel() {
       </div>
       {current && (
         <Row gap={6} style={{ marginTop: 6 }}>
-          <div title={TIPS.rename} style={{ flex: 1 }}>
-            <TextInput
-              aria-label="Sky name"
-              value={naming ?? current.name}
-              onChange={setNaming}
-              onBlur={() => {
-                if (naming !== null) void controller.library.rename(current.id, naming);
-                setNaming(null);
-              }}
-              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            />
-          </div>
+          <TextInput
+            title={TIPS.rename}
+            style={{ flex: 1, minWidth: 0 }}
+            aria-label="Sky name"
+            value={naming ?? current.name}
+            onChange={setNaming}
+            onBlur={() => {
+              if (naming !== null) void controller.library.rename(current.id, naming);
+              setNaming(null);
+            }}
+            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
           <Button variant="ghost" size="sm" title={TIPS.remove} onClick={() => void controller.library.remove(current.id)}>
             Remove
           </Button>
@@ -212,7 +210,7 @@ export function SkyPanel() {
 
   if (!hasMask && !chosen) {
     return (
-      <Stack gap={8} style={{ padding: 8 }}>
+      <Stack gap={6} style={{ padding: 12 }}>
         <Row gap={6}>
           <Button variant="primary" size="sm" title={TIPS.detect} disabled={busy} onClick={() => void detect()}>
             Detect sky
@@ -225,7 +223,7 @@ export function SkyPanel() {
   }
 
   return (
-    <Stack gap={8} style={{ padding: 8 }}>
+    <Stack gap={6} style={{ padding: 12 }}>
       {!hasMask && (
         <Row gap={6}>
           <Button variant="primary" size="sm" title={TIPS.detect} disabled={busy} onClick={() => void detect()}>
@@ -245,21 +243,20 @@ export function SkyPanel() {
               </Button>
             }
           >
-            <Stack gap={6}>
+            <Stack gap={2}>
               {slider("exposure")}
               {slider("scale")}
               {slider("posX")}
               {slider("posY")}
-              <div title={TIPS.flip}>
-                <Toggle
-                  label="Flip"
-                  checked={params.flip > 0.5}
-                  onChange={(on) => {
-                    scope.setParams({ [PARAM.flip]: on ? 1 : 0 });
-                    scope.commit(`${TITLE}: Flip`);
-                  }}
-                />
-              </div>
+              <Toggle
+                title={TIPS.flip}
+                label="Flip"
+                checked={params.flip > 0.5}
+                onChange={(on) => {
+                  scope.setParams({ [PARAM.flip]: on ? 1 : 0 });
+                  scope.commit(`${TITLE}: Flip`);
+                }}
+              />
             </Stack>
           </Section>
         </>
@@ -274,11 +271,11 @@ export function SkyPanel() {
           ) : null
         }
       >
-        <Stack gap={6}>
+        <Stack gap={2}>
           {slider("edge")}
           {slider("feather")}
           {slider("horizonBlend")}
-          <Row gap={6} style={{ flexWrap: "wrap" }}>
+          <Row gap={6} wrap>
             {brushButton("addSky")}
             {brushButton("removeSky")}
             {brushButton("addWater")}
@@ -286,58 +283,53 @@ export function SkyPanel() {
           </Row>
           {tool !== "none" && (
             <>
-              <Tip title={TIPS.size}>
-                <Slider
-                  label="Size"
-                  value={Math.round(state.brushSize * 100)}
-                  min={1}
-                  max={50}
-                  step={1}
-                  defaultValue={Math.round(brushDefaults.size * 100)}
-                  onChange={(v) => ui().setState({ brushSize: v / 100, brushPreview: true })}
-                  onCommit={endPreview}
-                />
-              </Tip>
-              <Tip title={TIPS.brushFeather}>
-                <Slider
-                  label="Feather"
-                  value={Math.round(state.brushFeather * 100)}
-                  min={0}
-                  max={100}
-                  step={1}
-                  defaultValue={Math.round(brushDefaults.feather * 100)}
-                  onChange={(v) => ui().setState({ brushFeather: v / 100, brushPreview: true })}
-                  onCommit={endPreview}
-                />
-              </Tip>
-              <Tip title={TIPS.strength}>
-                <Slider
-                  label="Strength"
-                  value={Math.round(state.brushAmount * 100)}
-                  min={1}
-                  max={100}
-                  step={1}
-                  defaultValue={100}
-                  onChange={(v) => ui().setState({ brushAmount: v / 100 })}
-                />
-              </Tip>
+              <Slider
+                title={TIPS.size}
+                label="Size"
+                value={Math.round(state.brushSize * 100)}
+                min={1}
+                max={50}
+                step={1}
+                defaultValue={Math.round(brushDefaults.size * 100)}
+                onChange={(v) => ui().setState({ brushSize: v / 100, brushPreview: true })}
+                onCommit={endPreview}
+              />
+              <Slider
+                title={TIPS.brushFeather}
+                label="Feather"
+                value={Math.round(state.brushFeather * 100)}
+                min={0}
+                max={100}
+                step={1}
+                defaultValue={Math.round(brushDefaults.feather * 100)}
+                onChange={(v) => ui().setState({ brushFeather: v / 100, brushPreview: true })}
+                onCommit={endPreview}
+              />
+              <Slider
+                title={TIPS.strength}
+                label="Opacity"
+                value={Math.round(state.brushAmount * 100)}
+                min={1}
+                max={100}
+                step={1}
+                defaultValue={100}
+                onChange={(v) => ui().setState({ brushAmount: v / 100 })}
+              />
             </>
           )}
-          <div title={TIPS.showMask}>
-            <Toggle label="Show mask" checked={state.showMask} onChange={setShowMask} />
-          </div>
+          <Toggle title={TIPS.showMask} label="Show mask" checked={state.showMask} onChange={setShowMask} />
         </Stack>
       </Section>
       {chosen && (
         <>
           <Section title="Relight">
-            <Stack gap={6}>
+            <Stack gap={2}>
               {slider("relightBrightness")}
               {slider("relightColour")}
             </Stack>
           </Section>
           <Section title="Reflection">
-            <Stack gap={6}>
+            <Stack gap={2}>
               {slider("reflection")}
               {slider("ripple")}
             </Stack>

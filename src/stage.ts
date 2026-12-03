@@ -6,7 +6,7 @@
 // is left out while Amount and Show mask are off.
 
 import { HELPERS, PASS_GLSL, PASS_HELPERS, inlineGlsl } from "./glsl";
-import { DEFAULTS, LABELS, MASK_TEXTURE, RANGES, SKY_TEXTURE, STAGE_ID, STROKES_KEY, type SliderKey } from "./params";
+import { DEFAULTS, FULL_NAMES, MASK_TEXTURE, RANGES, SKY_TEXTURE, STAGE_ID, STROKES_KEY, type SliderKey } from "./params";
 import type { ProcessingStageContribution, UniformDeclaration } from "./safelight";
 
 /** The host's name for a stage's prepass result sampler: `u_` and the first
@@ -22,7 +22,7 @@ const slider = (key: SliderKey): UniformDeclaration => ({
   glslType: "float",
   default: DEFAULTS[key],
   range: { min: RANGES[key].min, max: RANGES[key].max, step: RANGES[key].step },
-  label: LABELS[key],
+  label: FULL_NAMES[key],
 });
 
 const computed = (key: string, label: string): UniformDeclaration => ({ key, glslType: "vec4", default: [0, 0, 0, 0], label, computed: true });

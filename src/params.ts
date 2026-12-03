@@ -93,14 +93,24 @@ export const LABELS: Readonly<Record<SliderKey, string>> = {
   flip: "Flip",
   edge: "Edge",
   feather: "Feather",
-  horizonBlend: "Horizon blend",
-  relightBrightness: "Relight brightness",
-  relightColour: "Relight colour",
+  horizonBlend: "Horizon",
+  relightBrightness: "Brightness",
+  relightColour: "Colour",
   reflection: "Reflection",
   ripple: "Ripple blur",
 };
 
-type Bag = Readonly<Record<string, unknown>>;
+/** Full names, for history steps and the stage's uniforms. A label shortened to
+ *  fit core's label column leans on its section header, which neither shows. */
+export const FULL_NAMES: Readonly<Record<SliderKey, string>> = {
+  ...LABELS,
+  horizonBlend: "Horizon blend",
+  relightBrightness: "Relight brightness",
+  relightColour: "Relight colour",
+};
+
+/** The photo's param bag: values from presets, pastes and older versions arrive unchecked, so every read validates. */
+export type Bag = Readonly<Record<string, unknown>>;
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
@@ -124,12 +134,13 @@ export function skyOf(bag: Bag | null | undefined): string | null {
 
 export type Vec4 = readonly [number, number, number, number];
 
+const isVec4 = (v: unknown): v is Vec4 => Array.isArray(v) && v.length === 4 && v.every(finite);
+
 /** A computed vec4, or null while it isn't known (absent, broken, or its
  *  fourth component isn't 1). */
 export function readVec4(bag: Bag, key: ComputedKey): Vec4 | null {
   const v = bag[PARAM[key]];
-  if (!Array.isArray(v) || v.length !== 4 || !v.every(finite) || v[3] !== 1) return null;
-  return v as unknown as Vec4;
+  return isVec4(v) && v[3] === 1 ? v : null;
 }
 
 /** What a photo needs written to drop its sky: every value of the stage's. */
