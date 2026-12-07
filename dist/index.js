@@ -805,13 +805,13 @@ var Qe = "Sky Replacement hasn't found this photo's sky yet: open it in Develop 
 		let n = this.openPhoto();
 		if (this.openMask() || await this.detect(n), this.host.openPhotoId() !== n.id) return;
 		let r = { [s.sky]: e };
-		p(this.host.openBag()).amount < .5 && (r[s.amount] = 100), this.host.setBag(r), await this.host.commit(t), await this.refreshValues();
+		p(this.host.openBag()).amount < .5 && (r[s.amount] = 100), this.host.setBag(r), await this.host.commit(t, s.amount in r ? "New sky · Amount 100" : "New sky"), await this.refreshValues();
 	}
 	async removeSky() {
 		this.openPhoto(), this.host.setBag({
 			[s.sky]: void 0,
 			[s.amount]: void 0
-		}), await this.host.commit("Sky Replacement: no sky");
+		}), await this.host.commit("Sky Replacement: no sky", "Sky removed · Amount 0");
 	}
 	async paint(e, t) {
 		let n = Xe(this.openPhoto()), r = e.filter((e) => e.src === void 0 || e.src === n).map((e) => e.src === void 0 ? {
@@ -1547,7 +1547,7 @@ function Vt(e) {
 		openPhotoId: () => n().photoId,
 		openBag: () => n().paramBag,
 		setBag: (e) => n().setDynParams(e),
-		commit: (e) => n().commitEdit(e),
+		commit: (e, t) => n().commitEdit(e, { detail: t }),
 		sourcePixels: () => e.develop.sourcePixels(),
 		savedBag: async (t) => {
 			let n = await e.catalog.getEditState(t);
@@ -1582,7 +1582,7 @@ function Ht() {
 }
 function Ut() {
 	let e = y.stores.useDevelopStore.getState();
-	e.setDynParams(_()), e.commitEdit("Sky Replacement reset");
+	e.setDynParams(_()), e.commitEdit("Sky Replacement reset", { detail: "Sky, sliders and strokes cleared" });
 }
 function Wt(e) {
 	b(e), Q?.dispose();

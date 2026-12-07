@@ -33,7 +33,7 @@ export interface ControllerHost {
   openPhotoId(): string | null;
   openBag(): Bag;
   setBag(patch: Record<string, unknown>): void;
-  commit(label: string): Promise<void>;
+  commit(label: string, detail?: string): Promise<void>;
   /** The open photo's source, about 1024 px on its long edge. */
   sourcePixels(): Pixels | null;
   /** The bag of a photo's saved edit. */
@@ -334,7 +334,7 @@ export class SkyController {
     const patch: Record<string, unknown> = { [PARAM.sky]: id };
     if (readParams(this.host.openBag()).amount < 0.5) patch[PARAM.amount] = START_AMOUNT;
     this.host.setBag(patch);
-    await this.host.commit(label);
+    await this.host.commit(label, PARAM.amount in patch ? `New sky · Amount ${START_AMOUNT}` : "New sky");
     await this.refreshValues();
   }
 
@@ -342,7 +342,7 @@ export class SkyController {
   async removeSky(): Promise<void> {
     this.openPhoto();
     this.host.setBag({ [PARAM.sky]: undefined, [PARAM.amount]: undefined });
-    await this.host.commit("Sky Replacement: no sky");
+    await this.host.commit("Sky Replacement: no sky", "Sky removed · Amount 0");
   }
 
   /** Writes the open photo's strokes; ends the undo step when `commit` is given. */

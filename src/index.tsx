@@ -35,7 +35,7 @@ export function hostFor(host: SafelightAPI): ControllerHost {
     openPhotoId: () => dev().photoId,
     openBag: () => dev().paramBag,
     setBag: (patch) => dev().setDynParams(patch),
-    commit: (label) => dev().commitEdit(label),
+    commit: (label, detail) => dev().commitEdit(label, { detail }),
     sourcePixels: () => host.develop.sourcePixels(),
     savedBag: async (id) => {
       const edit = await host.catalog.getEditState(id);
@@ -61,7 +61,7 @@ function stores(): { models: KeyValueStore<ArrayBuffer>; skies: KeyValueStore<Sk
 function reset(): void {
   const dev = api.stores.useDevelopStore.getState();
   dev.setDynParams(clearedPatch());
-  void dev.commitEdit("Sky Replacement reset");
+  void dev.commitEdit("Sky Replacement reset", { detail: "Sky, sliders and strokes cleared" });
 }
 
 export function activate(host: SafelightAPI): void {

@@ -39,6 +39,7 @@ const codec: SkyCodec = {
 function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: Record<string, Uint8Array>; saved?: Record<string, Record<string, unknown>> } = {}) {
   let bag: Record<string, unknown> = { ...opts.openBag };
   const commits: string[] = [];
+  const details: (string | undefined)[] = [];
   const textures = new Map<string, StageTextureData | null>();
   const put: { key: string; data: Uint8Array }[] = [];
   const estimate = vi.fn(async () => sceneMask());
@@ -51,7 +52,10 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
       bag = { ...bag, ...patch };
       for (const [k, v] of Object.entries(patch)) if (v === undefined) delete bag[k];
     },
-    commit: async (label) => void commits.push(label),
+    commit: async (label, detail) => {
+      commits.push(label);
+      details.push(detail);
+    },
     sourcePixels: () => ({ data: new Uint8ClampedArray(4 * 8 * 4).fill(128), width: 8, height: 4 }),
     savedBag: async (id) => opts.saved?.[id] ?? null,
     photoData: async (key, id) => (key === MASK_DATA_KEY ? (kept[id] ?? null) : null),
@@ -70,7 +74,7 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
   if (opts.model !== false) void models.putModel(MODEL.sha256, new ArrayBuffer(1));
   const library = new SkyLibrary(memoryStore(), codec);
   const controller = new SkyController(host, models, library, () => ({ estimate, dispose: () => undefined }));
-  return { controller, host, library, commits, textures, put, estimate, bag: () => bag };
+  return { controller, host, library, commits, details, textures, put, estimate, bag: () => bag };
 }
 
 const signal = () => new AbortController().signal;
@@ -125,6 +129,7 @@ describe("choosing a sky", () => {
     await r.controller.chooseSky(sky.id, "Sky Replacement: Dusk");
     expect(r.bag()[PARAM.sky]).toBe(sky.id);
     expect(r.bag()[PARAM.amount]).toBe(START_AMOUNT);
+    expect(r.details[0]).toBe("New sky · Amount 100");
     expect(r.commits).toEqual(["Sky Replacement: Dusk", "Sky Replacement: sky colours"]);
     const geo = r.bag()[PARAM.geo] as number[];
     expect(geo[0]).toBeCloseTo(2, 6);
@@ -151,6 +156,7 @@ describe("choosing a sky", () => {
     const sky = await r.library.add(new File(["x"], "Dusk.jpg"));
     await r.controller.chooseSky(sky.id, "Sky");
     expect(r.bag()[PARAM.amount]).toBe(40);
+    expect(r.details[0]).toBe("New sky");
   });
 
   it("takes the sky off", async () => {
@@ -159,6 +165,7 @@ describe("choosing a sky", () => {
     expect(r.bag()[PARAM.sky]).toBeUndefined();
     expect(r.bag()[PARAM.amount]).toBeUndefined();
     expect(r.bag()[PARAM.edge]).toBe(10);
+    expect(r.details).toEqual(["Sky removed · Amount 0"]);
   });
 });
 
