@@ -5,6 +5,7 @@
 // Safelight, from the origins the manifest declares), checked against its
 // SHA-256 and kept; the kept copy is checked again each time it is loaded.
 
+import { SkyError } from "../message";
 import type { NetworkAPI } from "../safelight";
 import type { ModelStore } from "./store";
 
@@ -31,11 +32,11 @@ export async function downloadModel(network: Pick<NetworkAPI, "fetch">, store: M
   try {
     res = await network.fetch(MODEL.url, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
   } catch (e) {
-    throw new Error(`The sky model couldn't be downloaded: ${e instanceof Error ? e.message : String(e)}`);
+    throw new SkyError("The sky model couldn't be downloaded: {reason}", { reason: e instanceof Error ? e : String(e) });
   }
-  if (!res.ok) throw new Error(`The sky model couldn't be downloaded (the server answered ${res.status}).`);
+  if (!res.ok) throw new SkyError("The sky model couldn't be downloaded (the server answered {status}).", { status: res.status });
   const bytes = await res.arrayBuffer();
-  if ((await sha256Hex(bytes)) !== MODEL.sha256) throw new Error("The downloaded sky model isn't the expected file, so it wasn't used.");
+  if ((await sha256Hex(bytes)) !== MODEL.sha256) throw new SkyError("The downloaded sky model isn't the expected file, so it wasn't used.");
   await store.putModel(MODEL.sha256, bytes);
 }
 
@@ -43,10 +44,10 @@ export async function downloadModel(network: Pick<NetworkAPI, "fetch">, store: M
  *  detection downloads it anew. */
 export async function loadModel(store: ModelStore): Promise<ArrayBuffer> {
   const bytes = await store.getModel(MODEL.sha256);
-  if (!bytes) throw new Error("Sky Replacement's sky model isn't downloaded yet: choose Detect sky in its panel.");
+  if (!bytes) throw new SkyError("Sky Replacement's sky model isn't downloaded yet: choose Detect sky in its panel.");
   if ((await sha256Hex(bytes)) !== MODEL.sha256) {
     await store.deleteModel(MODEL.sha256);
-    throw new Error("Sky Replacement's kept sky model was damaged and has been removed: choose Detect sky to download it again.");
+    throw new SkyError("Sky Replacement's kept sky model was damaged and has been removed: choose Detect sky to download it again.");
   }
   return bytes;
 }

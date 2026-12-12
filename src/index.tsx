@@ -11,11 +11,12 @@ import { attach, checkModel, detach, setShowMask, setTool } from "./actions";
 import { SkyController, type ControllerHost } from "./controller";
 import { windowCodec } from "./library/codec";
 import { SkyLibrary, type SkyRecord } from "./library/library";
+import { SkyError, say } from "./message";
 import { SkyOverlay } from "./Overlay";
 import { SkyPanel } from "./Panel";
 import { EXT_ID, MASK_TEXTURE, PARAM, SKY_TEXTURE, STAGE_ID, clearedPatch } from "./params";
 import { api, initRuntime } from "./rt";
-import type { DevelopState, SafelightAPI } from "./safelight";
+import type { DevelopState, SafelightAPI, StageTextureData } from "./safelight";
 import { MODELS, SKIES, indexedDbStore, memoryStore, modelStore, type KeyValueStore } from "./seg/store";
 import { skyStage } from "./stage";
 import { resetUi, ui } from "./store";
@@ -53,6 +54,17 @@ export function hostFor(host: SafelightAPI): ControllerHost {
   };
 }
 
+/** `provide`, whose refusal Safelight shows (an export's note) in the language in use. */
+const worded =
+  <A extends unknown[]>(provide: (...args: A) => Promise<StageTextureData | null>) =>
+  async (...args: A): Promise<StageTextureData | null> => {
+    try {
+      return await provide(...args);
+    } catch (e) {
+      throw e instanceof SkyError ? new Error(say(e, api.i18n.t)) : e;
+    }
+  };
+
 function stores(): { models: KeyValueStore<ArrayBuffer>; skies: KeyValueStore<SkyRecord> } {
   if (typeof indexedDB === "undefined") return { models: memoryStore(), skies: memoryStore() };
   return { models: indexedDbStore(MODELS), skies: indexedDbStore(SKIES) };
@@ -72,8 +84,8 @@ export function activate(host: SafelightAPI): void {
   running = new SkyController(hostFor(host), modelStore(kept.models), library);
   attach(running, SkyOverlay);
   host.registerProcessingStage(skyStage());
-  host.setStageTextureProvider(STAGE_ID, MASK_TEXTURE, running.provideMask);
-  host.setStageTextureProvider(STAGE_ID, SKY_TEXTURE, running.provideSky);
+  host.setStageTextureProvider(STAGE_ID, MASK_TEXTURE, worded(running.provideMask));
+  host.setStageTextureProvider(STAGE_ID, SKY_TEXTURE, worded(running.provideSky));
   host.registerPanel({
     id: PANEL_ID,
     title: "Sky Replacement",
@@ -103,7 +115,7 @@ export function activate(host: SafelightAPI): void {
     }),
     // A sky removed from the library (or added again) is read anew.
     library.onChange(() => host.dropStageTextureVariants(STAGE_ID, SKY_TEXTURE)),
-    c.onError((error) => ui().setState({ error })),
+    c.onError((error) => ui().setState({ error: say(error, api.i18n.t) })),
   ];
   values();
 }

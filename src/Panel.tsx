@@ -82,6 +82,7 @@ export function SkyPanel() {
   const { Button, ProgressBar, Row, Section, Stack, TextInput, Toggle, tokens } = api.ui;
   const brushDefaults = api.develop.brush.defaults;
   const scope = api.develop.useParamScope();
+  const t = api.i18n.useT();
   const bag = scope.getParams();
   const params = readParams(bag);
   const chosen = skyOf(bag);
@@ -103,8 +104,8 @@ export function SkyPanel() {
   const slider = (key: SliderKey) => (
     <Slider
       key={key}
-      title={TIPS[key]}
-      label={LABELS[key]}
+      title={t(TIPS[key])}
+      label={t(LABELS[key])}
       value={snap(params[key], RANGES[key].step)}
       min={RANGES[key].min}
       max={RANGES[key].max}
@@ -115,13 +116,21 @@ export function SkyPanel() {
     />
   );
 
-  const brushButton = (t: Exclude<Tool, "none">) => (
-    <Button key={t} variant="secondary" size="sm" active={tool === t} title={TIPS[t]} onClick={() => setTool(tool === t ? "none" : t)}>
-      {TOOL_LABELS[t]}
+  const brushButton = (brush: Exclude<Tool, "none">) => (
+    <Button
+      key={brush}
+      variant="secondary"
+      size="sm"
+      active={tool === brush}
+      title={t(TIPS[brush])}
+      onClick={() => setTool(tool === brush ? "none" : brush)}
+    >
+      {t(TOOL_LABELS[brush])}
     </Button>
   );
 
-  const busyLabel = busyText(state.busy);
+  const busyEnglish = busyText(state.busy);
+  const busyLabel = busyEnglish && t(busyEnglish);
   const status = (
     <>
       {busyLabel && (
@@ -133,23 +142,23 @@ export function SkyPanel() {
       {state.error && (
         <Row gap={6} align="flex-start">
           <span style={{ color: tokens.textSecondary, flex: 1 }}>{state.error}</span>
-          <Button variant="ghost" size="sm" aria-label="Dismiss" onClick={() => ui().setState({ error: null })}>
+          <Button variant="ghost" size="sm" aria-label={t("Dismiss")} onClick={() => ui().setState({ error: null })}>
             ✕
           </Button>
         </Row>
       )}
       {chosen && loaded && !current && (
-        <span style={{ color: tokens.textSecondary }}>This photo's sky isn't in your library on this computer.</span>
+        <span style={{ color: tokens.textSecondary }}>{t("This photo's sky isn't in your library on this computer.")}</span>
       )}
     </>
   );
 
   const library = (
     <Section
-      title="Skies"
+      title={t("Skies")}
       right={
-        <Button variant="ghost" size="sm" title={TIPS.add} disabled={busy} onClick={() => fileInput.current?.click()}>
-          Add skies…
+        <Button variant="ghost" size="sm" title={t(TIPS.add)} disabled={busy} onClick={() => fileInput.current?.click()}>
+          {t("Add skies…")}
         </Button>
       }
     >
@@ -159,14 +168,14 @@ export function SkyPanel() {
         accept="image/jpeg,image/png,image/webp,image/avif"
         multiple
         hidden
-        aria-label="Add skies"
+        aria-label={t("Add skies")}
         onChange={(e) => {
           const files = [...(e.currentTarget.files ?? [])];
           e.currentTarget.value = "";
           if (files.length > 0) void addSkies(files);
         }}
       />
-      <div role="listbox" aria-label="Skies" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
+      <div role="listbox" aria-label={t("Skies")} style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 4 }}>
         {skies.map(({ sky, url }) => (
           <button
             key={sky.id}
@@ -189,9 +198,9 @@ export function SkyPanel() {
       {current && (
         <Row gap={6} style={{ marginTop: 6 }}>
           <TextInput
-            title={TIPS.rename}
+            title={t(TIPS.rename)}
             style={{ flex: 1, minWidth: 0 }}
-            aria-label="Sky name"
+            aria-label={t("Sky name")}
             value={naming ?? current.name}
             onChange={setNaming}
             onBlur={() => {
@@ -200,8 +209,8 @@ export function SkyPanel() {
             }}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
-          <Button variant="ghost" size="sm" title={TIPS.remove} onClick={() => void controller.library.remove(current.id)}>
-            Remove
+          <Button variant="ghost" size="sm" title={t(TIPS.remove)} onClick={() => void controller.library.remove(current.id)}>
+            {t("Remove")}
           </Button>
         </Row>
       )}
@@ -212,8 +221,8 @@ export function SkyPanel() {
     return (
       <Stack gap={6} style={{ padding: 12 }}>
         <Row gap={6}>
-          <Button variant="primary" size="sm" title={TIPS.detect} disabled={busy} onClick={() => void detect()}>
-            Detect sky
+          <Button variant="primary" size="sm" title={t(TIPS.detect)} disabled={busy} onClick={() => void detect()}>
+            {t("Detect sky")}
           </Button>
         </Row>
         {library}
@@ -226,8 +235,8 @@ export function SkyPanel() {
     <Stack gap={6} style={{ padding: 12 }}>
       {!hasMask && (
         <Row gap={6}>
-          <Button variant="primary" size="sm" title={TIPS.detect} disabled={busy} onClick={() => void detect()}>
-            Detect sky
+          <Button variant="primary" size="sm" title={t(TIPS.detect)} disabled={busy} onClick={() => void detect()}>
+            {t("Detect sky")}
           </Button>
         </Row>
       )}
@@ -236,10 +245,10 @@ export function SkyPanel() {
         <>
           {slider("amount")}
           <Section
-            title="Sky"
+            title={t("Sky")}
             right={
-              <Button variant="ghost" size="sm" title={TIPS.noSky} disabled={busy} onClick={() => void removeSky()}>
-                No sky
+              <Button variant="ghost" size="sm" title={t(TIPS.noSky)} disabled={busy} onClick={() => void removeSky()}>
+                {t("No sky")}
               </Button>
             }
           >
@@ -249,8 +258,8 @@ export function SkyPanel() {
               {slider("posX")}
               {slider("posY")}
               <Toggle
-                title={TIPS.flip}
-                label="Flip"
+                title={t(TIPS.flip)}
+                label={t(LABELS.flip)}
                 checked={params.flip > 0.5}
                 onChange={(on) => {
                   scope.setParams({ [PARAM.flip]: on ? 1 : 0 });
@@ -262,11 +271,11 @@ export function SkyPanel() {
         </>
       )}
       <Section
-        title="Edge"
+        title={t("Edge")}
         right={
           strokes.length > 0 ? (
-            <Button variant="ghost" size="sm" title={TIPS.clear} onClick={() => void controller.paint([], `${TITLE}: Clear strokes`)}>
-              Clear
+            <Button variant="ghost" size="sm" title={t(TIPS.clear)} onClick={() => void controller.paint([], `${TITLE}: Clear strokes`)}>
+              {t("Clear")}
             </Button>
           ) : null
         }
@@ -284,8 +293,8 @@ export function SkyPanel() {
           {tool !== "none" && (
             <>
               <Slider
-                title={TIPS.size}
-                label="Size"
+                title={t(TIPS.size)}
+                label={t("Size")}
                 value={Math.round(state.brushSize * 100)}
                 min={1}
                 max={50}
@@ -295,8 +304,8 @@ export function SkyPanel() {
                 onCommit={endPreview}
               />
               <Slider
-                title={TIPS.brushFeather}
-                label="Feather"
+                title={t(TIPS.brushFeather)}
+                label={t("Feather")}
                 value={Math.round(state.brushFeather * 100)}
                 min={0}
                 max={100}
@@ -306,8 +315,8 @@ export function SkyPanel() {
                 onCommit={endPreview}
               />
               <Slider
-                title={TIPS.strength}
-                label="Opacity"
+                title={t(TIPS.strength)}
+                label={t("Opacity")}
                 value={Math.round(state.brushAmount * 100)}
                 min={1}
                 max={100}
@@ -317,18 +326,18 @@ export function SkyPanel() {
               />
             </>
           )}
-          <Toggle title={TIPS.showMask} label="Show mask" checked={state.showMask} onChange={setShowMask} />
+          <Toggle title={t(TIPS.showMask)} label={t("Show mask")} checked={state.showMask} onChange={setShowMask} />
         </Stack>
       </Section>
       {chosen && (
         <>
-          <Section title="Relight">
+          <Section title={t("Relight")}>
             <Stack gap={2}>
               {slider("relightBrightness")}
               {slider("relightColour")}
             </Stack>
           </Section>
-          <Section title="Reflection">
+          <Section title={t("Reflection")}>
             <Stack gap={2}>
               {slider("reflection")}
               {slider("ripple")}

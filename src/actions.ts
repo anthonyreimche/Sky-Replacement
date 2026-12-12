@@ -2,6 +2,7 @@
 // What the panel and the on-image brush do, over the controller and the app.
 
 import type { SkyController } from "./controller";
+import { SkyError, say } from "./message";
 import { PARAM } from "./params";
 import { api } from "./rt";
 import type { CanvasTool } from "./safelight";
@@ -22,7 +23,7 @@ export function detach(): void {
 }
 
 export function controller(): SkyController {
-  if (!current) throw new Error("Sky Replacement isn't running.");
+  if (!current) throw new SkyError("Sky Replacement isn't running.");
   return current;
 }
 
@@ -32,7 +33,8 @@ export function runningController(): SkyController | null {
   return current;
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** What went wrong, in the language in use now. */
+const message = (e: unknown) => say(e, api.i18n.t);
 
 /** Runs `job` as the panel's one busy task, reporting what goes wrong. */
 async function run(busy: NonNullable<UiState["busy"]>, job: () => Promise<void>): Promise<void> {

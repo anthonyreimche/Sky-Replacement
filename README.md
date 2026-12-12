@@ -38,6 +38,10 @@ The sky and water are found on your computer, by a small model that runs on the 
 - The sky photo is read as sRGB and placed at its own brightness. Use Sky exposure to match it to the scene.
 - At Amount 0, Sky Replacement costs nothing: the renderer leaves it out.
 
+## Languages
+
+From 1.1.0, on Safelight 3.2.11 or newer, the panel and what it says when something goes wrong (an export's note included) follow Safelight's language: English, French, German, Simplified Chinese and Traditional Chinese. The translations are in `locales/`, keyed by the English text. Undo's step names stay in English, because they are saved with the edit.
+
 ## The model
 
 PP-MobileSeg-Base from PaddleSeg, trained on ADE20K, licensed under Apache-2.0. It is downloaded from Hugging Face at a fixed revision, checked against its SHA-256, and kept in the app's storage. See `THIRD-PARTY-NOTICES.md`.

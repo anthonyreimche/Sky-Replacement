@@ -2,6 +2,7 @@
 // Reading and writing sky images in the window: whatever the window decodes
 // (JPEG, PNG, WebP, AVIF), kept as JPEG.
 
+import { SkyError } from "../message";
 import type { Rgba, SkyCodec } from "./library";
 
 const fit = (w: number, h: number, edge: number) => {
@@ -13,7 +14,7 @@ async function draw(bitmap: ImageBitmap, edge: number): Promise<OffscreenCanvas>
   const size = fit(bitmap.width, bitmap.height, edge);
   const canvas = new OffscreenCanvas(size.width, size.height);
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("the window couldn't draw it");
+  if (!ctx) throw new SkyError("the window couldn't draw it");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(bitmap, 0, 0, size.width, size.height);
   return canvas;
@@ -40,7 +41,7 @@ export const windowCodec: SkyCodec = {
     try {
       const canvas = await draw(bitmap, maxEdge ?? Math.max(bitmap.width, bitmap.height));
       const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("the window couldn't read the sky");
+      if (!ctx) throw new SkyError("the window couldn't read the sky");
       return { data: ctx.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height };
     } finally {
       bitmap.close();

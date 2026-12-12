@@ -77,11 +77,25 @@ export interface Rig {
   sliders(root: ParentNode): SliderProps[];
   /** What the official brush ring was last drawn with, if it was. */
   brushCursor(): BrushCursorSeen | null;
+  /** Every key the extension asked api.i18n for, in any language. */
+  asked: Set<string>;
 }
+
+/** Fills `{name}` placeholders the way core does; plural forms aren't needed here. */
+const fill = (text: string, values?: Readonly<Record<string, string | number>>): string =>
+  text.replace(/\{(\w+)\}/g, (token, name: string) => (values?.[name] === undefined ? token : String(values[name])));
 
 type Props = Record<string, unknown> & { children?: React.ReactNode };
 
-export function fakeApi(initial: Record<string, unknown> = {}): Rig {
+export function fakeApi(
+  initial: Record<string, unknown> = {},
+  { language = "en", messages = {} as Record<string, string> } = {},
+): Rig {
+  const asked = new Set<string>();
+  const t = (key: string, values?: Readonly<Record<string, string | number>>): string => {
+    asked.add(key);
+    return fill(messages[key] ?? key, values);
+  };
   const panels: PanelContribution[] = [];
   const stages: ProcessingStageContribution[] = [];
   const providers = new Map<string, Provide>();
@@ -191,6 +205,13 @@ export function fakeApi(initial: Record<string, unknown> = {}): Rig {
       },
     },
     network: { fetch: async () => new Response(new Uint8Array([0])) },
+    i18n: {
+      t,
+      useT: () => t,
+      language: () => language,
+      useLanguage: () => language,
+      onChange: () => () => {},
+    },
     components: { Slider },
     ui: {
       Button: passThrough("button"),
@@ -267,6 +288,7 @@ export function fakeApi(initial: Record<string, unknown> = {}): Rig {
     tool: () => canvas.getState().held,
     viewValues: () => canvas.getState().view,
     brushCursor: () => cursorSeen,
+    asked,
     sliders: (root) =>
       [...root.querySelectorAll("[data-slider]")].map((e) => {
         const props = sliderProps.get(Number(e.getAttribute("data-slider")));

@@ -5,6 +5,7 @@
 // file again finds the sky already there. Photos name their sky by that id,
 // so a photo given a sky on this computer finds it in this library only.
 
+import { SkyError } from "../message";
 import { sha256Hex } from "../seg/model-file";
 import type { KeyValueStore } from "../seg/store";
 
@@ -86,7 +87,7 @@ export class SkyLibrary {
     try {
       prepared = await this.codec.prepare(file, SKY_MAX_EDGE, THUMB_EDGE);
     } catch (e) {
-      throw new Error(`${nameOf(file)} couldn't be read as an image: ${e instanceof Error ? e.message : String(e)}`);
+      throw new SkyError("{name} couldn't be read as an image: {reason}", { name: nameOf(file), reason: e instanceof Error ? e : String(e) });
     }
     const record: SkyRecord = { id, name: nameOf(file), ...prepared, added: this.now() };
     await this.store.put(id, record);

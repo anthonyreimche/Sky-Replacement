@@ -17,6 +17,7 @@ import { horizonOf, waterlineOf } from "./placement";
 import type { Rgba, SkyLibrary } from "./library/library";
 import { skyTexture } from "./library/texture";
 import { newSkyMean, oldSkyMean, type FloatPixels } from "./means";
+import { SkyError } from "./message";
 import { PARAM, START_AMOUNT, readParams, readVec4, skyOf, type Bag, type Vec4 } from "./params";
 import { WorkerEstimator, type Pixels, type SkyEstimator } from "./seg/estimator";
 import { MASK_DATA_KEY, decodeMask, encodeMask, hash32, maskTexture, type SkyMask } from "./seg/mask";
@@ -67,8 +68,9 @@ export function strokesOf(bag: Bag | null | undefined, photo: PhotoRecord): Mask
 }
 
 export const NO_MASK_YET = "Sky Replacement hasn't found this photo's sky yet: open it in Develop to detect it.";
-export const missingSky = (id: string) =>
-  `This photo's sky (${id.slice(0, 8)}) isn't in your Sky Replacement library on this computer: choose another sky, or add the same image again.`;
+const MISSING_SKY =
+  "This photo's sky ({id}) isn't in your Sky Replacement library on this computer: choose another sky, or add the same image again.";
+export const missingSky = (id: string) => new SkyError(MISSING_SKY, { id: id.slice(0, 8) });
 
 const KEPT_IN_MEMORY = 6;
 /** The sky image's size for working out its mean colour. */
@@ -95,7 +97,7 @@ export class SkyController {
   private readonly making = new Map<string, Promise<SkyMask | null>>();
   private readonly kept = new Set<string>();
   private readonly listeners = new Set<() => void>();
-  private readonly errorListeners = new Set<(message: string) => void>();
+  private readonly errorListeners = new Set<(error: unknown) => void>();
   private readonly skyPixels = new Map<string, Promise<Rgba | null>>();
   private capture: { photoId: string; key: string; frame: FloatPixels } | null = null;
   private estimator: SkyEstimator | null = null;
@@ -120,7 +122,7 @@ export class SkyController {
     return () => this.listeners.delete(listener);
   }
 
-  onError(listener: (message: string) => void): () => void {
+  onError(listener: (error: unknown) => void): () => void {
     this.errorListeners.add(listener);
     return () => this.errorListeners.delete(listener);
   }
@@ -130,8 +132,7 @@ export class SkyController {
   }
 
   private report(e: unknown): void {
-    const message = e instanceof Error ? e.message : String(e);
-    for (const l of this.errorListeners) l(message);
+    for (const l of this.errorListeners) l(e);
   }
 
   hasModel(): Promise<boolean> {
@@ -182,7 +183,7 @@ export class SkyController {
       }
     }
     if (!pixels) return null;
-    if (!(await this.hasModel())) throw new Error("Sky Replacement's sky model isn't downloaded yet: choose Detect sky in its panel.");
+    if (!(await this.hasModel())) throw new SkyError("Sky Replacement's sky model isn't downloaded yet: choose Detect sky in its panel.");
     this.estimator ??= this.makeEstimator(() => loadModel(this.models));
     return this.estimator.estimate(pixels);
   }
@@ -204,7 +205,7 @@ export class SkyController {
     if (!base) {
       // A sky pasted onto a photo whose own sky isn't found is refused, never
       // drawn unchanged.
-      if (this.wantsSky(bag)) throw new Error(NO_MASK_YET);
+      if (this.wantsSky(bag)) throw new SkyError(NO_MASK_YET);
       return null;
     }
     return maskTexture(applyStrokes(base, strokesOf(bag, photo)), 1);
@@ -225,7 +226,7 @@ export class SkyController {
   readonly provideSky = async (id: string, signal: AbortSignal): Promise<StageTextureData | null> => {
     const px = await this.skyAt(id);
     if (signal.aborted) return null;
-    if (!px) throw new Error(missingSky(id));
+    if (!px) throw missingSky(id);
     return skyTexture(px);
   };
 
@@ -295,7 +296,7 @@ export class SkyController {
   private openPhoto(): PhotoRecord {
     const id = this.host.openPhotoId();
     const photo = id ? this.host.photo(id) : undefined;
-    if (!photo) throw new Error("Open a photo in Develop first.");
+    if (!photo) throw new SkyError("Open a photo in Develop first.");
     return photo;
   }
 
@@ -308,7 +309,7 @@ export class SkyController {
 
   private async detect(photo: PhotoRecord): Promise<void> {
     const pixels = this.host.sourcePixels();
-    if (!pixels) throw new Error("The photo is still loading: try again in a moment.");
+    if (!pixels) throw new SkyError("The photo is still loading: try again in a moment.");
     await this.base(photo, pixels);
     await this.syncOpen();
   }

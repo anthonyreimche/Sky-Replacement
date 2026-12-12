@@ -7,6 +7,7 @@
 // a detection that doesn't finish, in its time is ended; a worker that won't
 // start with several threads is replaced by one with a single thread.
 
+import { SkyError } from "../message";
 import { api } from "../rt";
 import type { SkyMask } from "./mask";
 import SegWorker from "./seg-worker?worker&inline";
@@ -50,8 +51,6 @@ export interface WorkerEstimatorOptions {
   times?: EstimatorTimes;
 }
 
-const failure = (message: string) => new Error(message);
-
 export class WorkerEstimator implements SkyEstimator {
   private worker: Worker | null = null;
   private starting: Promise<Worker> | null = null;
@@ -84,15 +83,15 @@ export class WorkerEstimator implements SkyEstimator {
     };
     try {
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(failure("The sky model took too long to load.")), this.times.initMs + 5_000);
+        const timer = setTimeout(() => reject(new SkyError("The sky model took too long to load.")), this.times.initMs + 5_000);
         worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
           clearTimeout(timer);
           if (data.kind === "ready") resolve();
-          else reject(failure(`The sky model wouldn't load: ${data.kind === "error" ? data.message : "no answer"}`));
+          else reject(new SkyError("The sky model wouldn't load: {reason}", { reason: data.kind === "error" ? data.message : new SkyError("no answer") }));
         };
         worker.onerror = (e) => {
           clearTimeout(timer);
-          reject(failure(`The sky model's worker stopped: ${e.message || "unknown error"}`));
+          reject(new SkyError("The sky model's worker stopped: {reason}", { reason: e.message || new SkyError("unknown error") }));
         };
         worker.postMessage(request, [model]);
       });
@@ -119,18 +118,18 @@ export class WorkerEstimator implements SkyEstimator {
     return new Promise<SkyMask>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.stop();
-        reject(failure("The sky detection took too long and was stopped."));
+        reject(new SkyError("The sky detection took too long and was stopped."));
       }, this.times.runMs);
       worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
         if (data.kind === "ready" || data.id !== id) return;
         clearTimeout(timer);
         if (data.kind === "mask") resolve({ width: data.width, height: data.height, sky: data.sky, water: data.water });
-        else reject(failure(`The sky detection failed: ${data.message}`));
+        else reject(new SkyError("The sky detection failed: {reason}", { reason: data.message }));
       };
       worker.onerror = (e) => {
         clearTimeout(timer);
         this.stop();
-        reject(failure(`The sky model's worker stopped: ${e.message || "unknown error"}`));
+        reject(new SkyError("The sky model's worker stopped: {reason}", { reason: e.message || new SkyError("unknown error") }));
       };
       const request: WorkerRequest = { kind: "run", id, rgba, width: pixels.width, height: pixels.height };
       worker.postMessage(request, [rgba.buffer]);
