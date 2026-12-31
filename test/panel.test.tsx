@@ -5,7 +5,7 @@ import { PANEL_ID, activate, deactivate } from "../src/index";
 import { TIPS } from "../src/Panel";
 import { MASK_TEXTURE, PARAM, SKY_TEXTURE, STAGE_ID } from "../src/params";
 import { busyText, ui } from "../src/store";
-import { PHOTO_ID, fakeApi, type Rig } from "./support/fake-api";
+import { OTHER_ID, PHOTO_ID, fakeApi, type Rig } from "./support/fake-api";
 
 function start(initial: Record<string, unknown> = {}): Rig {
   const rig = fakeApi(initial);
@@ -38,9 +38,20 @@ describe("activation", () => {
 
   it("lets go of what core holds for a photo whose edit changed elsewhere, not the open one's", () => {
     const rig = start();
-    act(() => rig.broadcast({ type: "edit-update", payload: { photoId: "7d1f0000-1111-4222-8333-944455556666" } }));
+    act(() => rig.broadcast({ type: "edit-update", payload: { photoId: OTHER_ID } }));
     act(() => rig.broadcast({ type: "edit-update", payload: { photoId: PHOTO_ID } }));
-    expect(rig.dropped).toEqual([`${STAGE_ID}.${MASK_TEXTURE}#7d1f0000-1111-4222-8333-944455556666`]);
+    expect(rig.dropped).toEqual([`${STAGE_ID}.${MASK_TEXTURE}#${OTHER_ID}`]);
+  });
+
+  it("lets go of what core holds for a photo whose file was saved again, not for one read again unchanged", () => {
+    const rig = start();
+    const change = (id: string, over: object) =>
+      act(() => rig.catalog.setState((s) => ({ photos: s.photos.map((p) => (p.id === id ? { ...p, ...over } : p)) })));
+    change(OTHER_ID, { rating: 3 });
+    change(OTHER_ID, { fileRevision: "c7028d94d949fde5" });
+    expect(rig.dropped).toEqual([]);
+    change(OTHER_ID, { fileRevision: "05bc46639c409371.mybb2exm" });
+    expect(rig.dropped).toEqual([`${STAGE_ID}.${MASK_TEXTURE}#${OTHER_ID}`]);
   });
 });
 

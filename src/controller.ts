@@ -20,13 +20,14 @@ import { newSkyMean, oldSkyMean, type FloatPixels } from "./means";
 import { SkyError } from "./message";
 import { PARAM, START_AMOUNT, readParams, readVec4, skyOf, type Bag, type Vec4 } from "./params";
 import { WorkerEstimator, type Pixels, type SkyEstimator } from "./seg/estimator";
-import { MASK_DATA_KEY, decodeMask, encodeMask, hash32, maskTexture, type SkyMask } from "./seg/mask";
+import { MASK_DATA_KEY, decodeMask, encodeMask, hash32, keptHashes, maskTexture, type SkyMask } from "./seg/mask";
 import { MODEL, downloadModel, loadModel } from "./seg/model-file";
 import type { ModelStore } from "./seg/store";
 import { applyStrokes, readStrokes, type MaskStroke } from "./seg/strokes";
 import type { CatalogPhoto, NetworkAPI, StageTextureData } from "./safelight";
 
-export type PhotoRecord = Pick<CatalogPhoto, "id" | "copyOf" | "relPath" | "fileSize" | "rotation">;
+/** Safelight before 3.3.1 gives no fileRevision. */
+export type PhotoRecord = Pick<CatalogPhoto, "id" | "copyOf" | "relPath" | "fileSize" | "rotation"> & { fileRevision?: string };
 
 /** What the controller needs of Safelight (index.tsx wires the real API). */
 export interface ControllerHost {
@@ -52,19 +53,38 @@ export interface ControllerHost {
   network: Pick<NetworkAPI, "fetch">;
 }
 
-export function sourceKeyOf(photo: PhotoRecord): string {
-  return `${photo.copyOf ?? photo.id}|${photo.relPath}|${photo.fileSize}|${photo.rotation ?? 0}`;
+const placeOf = (photo: PhotoRecord): string => `${photo.copyOf ?? photo.id}|${photo.relPath}|${photo.fileSize}|${photo.rotation ?? 0}`;
+
+/** The revision of a photo whose file is known to hold something else than when
+ *  it was imported. One without a dot names contents read again and found as
+ *  they were. */
+export function contentsChange({ fileRevision }: Pick<PhotoRecord, "fileRevision">): string | undefined {
+  return fileRevision?.includes(".") ? fileRevision : undefined;
 }
 
-/** What a stroke is marked with: the source of the photo it was painted on. */
-export const sourceHashOf = (photo: PhotoRecord): number => hash32(sourceKeyOf(photo));
+/** What a photo's mask is found in: a file saved again is another source. */
+export function sourceKeyOf(photo: PhotoRecord): string {
+  const change = contentsChange(photo);
+  return change ? `${placeOf(photo)}|${change}` : placeOf(photo);
+}
 
-/** The strokes in `bag` painted on `photo` (a virtual copy shares its
- *  original's source), or not marked at all. Strokes pasted from another
- *  photo are left out: they were painted on another picture. */
-export function strokesOf(bag: Bag | null | undefined, photo: PhotoRecord): MaskStroke[] {
-  const src = sourceHashOf(photo);
-  return readStrokes(bag?.[PARAM.strokes]).filter((s) => s.src === undefined || s.src === src);
+/** What a stroke is marked with: the photo it was painted on, whatever was
+ *  saved over its file since. */
+export const sourceHashOf = (photo: PhotoRecord): number => hash32(placeOf(photo));
+
+const TURNS = [0, 90, 180, 270];
+
+/** The mark of the strokes painted while `photo` had the mask kept in `bytes`,
+ *  when that isn't sourceHashOf's: its file was another size, or elsewhere.
+ *  Null for a mask of the photo turned another way, whose strokes would land in
+ *  the wrong place. */
+function earlierMark(bytes: Uint8Array | null, photo: PhotoRecord): number | null {
+  const kept = keptHashes(bytes);
+  if (!kept) return null;
+  const turned = TURNS.filter((rotation) => rotation !== (photo.rotation ?? 0)).map((rotation) => ({ ...photo, rotation }));
+  if (turned.some((p) => kept.source === hash32(sourceKeyOf(p)) || kept.source === sourceHashOf(p))) return null;
+  const mark = kept.strokes || kept.source;
+  return mark === sourceHashOf(photo) || mark === hash32(sourceKeyOf(photo)) ? null : mark;
 }
 
 export const NO_MASK_YET = "Sky Replacement hasn't found this photo's sky yet: open it in Develop to detect it.";
@@ -86,6 +106,7 @@ class AwaitingPixels extends Error {
 
 interface Shown {
   photoId: string;
+  sourceKey: string;
   sig: string;
   mask: SkyMask;
 }
@@ -95,6 +116,10 @@ const sameVec = (a: Vec4 | null, b: readonly number[] | null) => (a === null || 
 export class SkyController {
   private readonly bases = new Map<string, SkyMask>();
   private readonly making = new Map<string, Promise<SkyMask | null>>();
+  /** Source key → earlierMark of what the photo kept. */
+  private readonly earlier = new Map<string, number>();
+  /** The pixels Safelight still answers with from before the open photo, or its file, changed. */
+  private outdated: Pixels | null = null;
   private readonly kept = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private readonly errorListeners = new Set<(error: unknown) => void>();
@@ -135,6 +160,19 @@ export class SkyController {
     for (const l of this.errorListeners) l(e);
   }
 
+  /** Another photo opened, or the open one's file was saved again: its pixels
+   *  are still to come. */
+  sourceChanged(): void {
+    this.outdated = this.host.sourcePixels();
+  }
+
+  private sourcePixels(): Pixels | null {
+    const pixels = this.host.sourcePixels();
+    if (pixels === this.outdated) return null;
+    this.outdated = null;
+    return pixels;
+  }
+
   hasModel(): Promise<boolean> {
     return this.models.hasModel(MODEL.sha256).catch(() => false);
   }
@@ -160,7 +198,8 @@ export class SkyController {
       return Promise.resolve(held);
     }
     const running = this.making.get(key);
-    if (running) return running;
+    // One without pixels only looks for a kept mask.
+    if (running) return pixels ? running.then((mask) => mask ?? this.base(photo, pixels)) : running;
     const made = this.make(photo, pixels);
     this.making.set(key, made);
     made.then(
@@ -176,7 +215,10 @@ export class SkyController {
   private async make(photo: PhotoRecord, pixels: Pixels | null): Promise<SkyMask | null> {
     const sourceKey = sourceKeyOf(photo);
     for (const id of photo.copyOf ? [photo.id, photo.copyOf] : [photo.id]) {
-      const kept = decodeMask(await this.host.photoData(MASK_DATA_KEY, id).catch(() => null), sourceKey);
+      const bytes = await this.host.photoData(MASK_DATA_KEY, id).catch(() => null);
+      const mark = earlierMark(bytes, photo);
+      if (mark !== null && !this.earlier.has(sourceKey)) this.earlier.set(sourceKey, mark);
+      const kept = decodeMask(bytes, sourceKey);
       if (kept) {
         if (id === photo.id) this.kept.add(`${photo.id}|${sourceKey}`);
         return kept;
@@ -186,6 +228,27 @@ export class SkyController {
     if (!(await this.hasModel())) throw new SkyError("Sky Replacement's sky model isn't downloaded yet: choose Detect sky in its panel.");
     this.estimator ??= this.makeEstimator(() => loadModel(this.models));
     return this.estimator.estimate(pixels);
+  }
+
+  /** What strokes painted on `photo` now are marked with. */
+  private markOf(photo: PhotoRecord): number {
+    return this.earlier.get(sourceKeyOf(photo)) ?? sourceHashOf(photo);
+  }
+
+  /** Whether `stroke` was painted on `photo` (a virtual copy shares its
+   *  original's source), or isn't marked at all. One pasted from another photo
+   *  isn't its own: it was painted on another picture. */
+  private owns(photo: PhotoRecord, { src }: MaskStroke): boolean {
+    return src === undefined || src === sourceHashOf(photo) || src === this.earlier.get(sourceKeyOf(photo));
+  }
+
+  private strokesOf(bag: Bag | null | undefined, photo: PhotoRecord): MaskStroke[] {
+    return readStrokes(bag?.[PARAM.strokes]).filter((s) => this.owns(photo, s));
+  }
+
+  /** The mask on screen, unless it was found in what the file held before. */
+  private shownFor(photo: PhotoRecord): SkyMask | null {
+    return this.shown?.photoId === photo.id && this.shown.sourceKey === sourceKeyOf(photo) ? this.shown.mask : null;
   }
 
   /** Whether a photo's edit puts a sky on it. */
@@ -199,7 +262,11 @@ export class SkyController {
     if (!photo) return null;
     const open = photoId === this.host.openPhotoId();
     const bag = open ? this.host.openBag() : await this.host.savedBag(photoId);
-    if (open && this.shown?.photoId === photoId) return maskTexture(this.shown.mask, this.version);
+    // A frame that measures or exports the open photo waits for a detection
+    // under way, rather than being refused.
+    if (open && !this.shownFor(photo)) await this.syncing;
+    const shown = open ? this.shownFor(photo) : null;
+    if (shown) return maskTexture(shown, this.version);
     const base = await this.base(photo, null);
     if (signal.aborted) return null;
     if (!base) {
@@ -208,7 +275,7 @@ export class SkyController {
       if (this.wantsSky(bag)) throw new SkyError(NO_MASK_YET);
       return null;
     }
-    return maskTexture(applyStrokes(base, strokesOf(bag, photo)), 1);
+    return maskTexture(applyStrokes(base, this.strokesOf(bag, photo)), 1);
   };
 
   private skyAt(id: string, maxEdge?: number): Promise<Rgba | null> {
@@ -259,27 +326,28 @@ export class SkyController {
 
   private async syncOnce(): Promise<void> {
     const id = this.host.openPhotoId();
-    if (this.shown && this.shown.photoId !== id) this.clearShown();
     const photo = id ? this.host.photo(id) : undefined;
+    if (!photo || !this.shownFor(photo)) this.clearShown();
     if (!photo) return;
     const bag = this.host.openBag();
     // A photo given a sky (a paste) whose own sky isn't found yet has it
     // detected on opening, when the model is here: the person chose a sky.
     const detect = this.wantsSky(bag) && (await this.hasModel());
-    const pixels = detect ? this.host.sourcePixels() : null;
-    if (detect && !pixels && !this.bases.has(sourceKeyOf(photo))) throw new AwaitingPixels();
+    const pixels = detect ? this.sourcePixels() : null;
     const base = await this.base(photo, pixels);
     if (this.host.openPhotoId() !== photo.id) return;
+    if (!base && detect && !pixels) throw new AwaitingPixels();
     if (!base) {
       this.clearShown();
       return;
     }
-    const strokes = strokesOf(bag, photo);
-    const sig = `${sourceKeyOf(photo)}|${JSON.stringify(strokes)}`;
+    const strokes = this.strokesOf(bag, photo);
+    const sourceKey = sourceKeyOf(photo);
+    const sig = `${sourceKey}|${JSON.stringify(strokes)}`;
     this.keep(photo, base);
     if (this.shown?.sig === sig && this.shown.photoId === photo.id) return;
     const mask = applyStrokes(base, strokes);
-    this.shown = { photoId: photo.id, sig, mask };
+    this.shown = { photoId: photo.id, sourceKey, sig, mask };
     this.host.setMaskTexture(photo.id, maskTexture(mask, ++this.version));
     this.changed();
   }
@@ -289,7 +357,7 @@ export class SkyController {
     const sourceKey = sourceKeyOf(photo);
     const key = `${photo.id}|${sourceKey}`;
     if (this.kept.has(key)) return;
-    this.host.putOpenPhotoData(MASK_DATA_KEY, encodeMask(base, sourceKey));
+    this.host.putOpenPhotoData(MASK_DATA_KEY, encodeMask(base, sourceKey, this.markOf(photo)));
     this.kept.add(key);
   }
 
@@ -308,7 +376,7 @@ export class SkyController {
   }
 
   private async detect(photo: PhotoRecord): Promise<void> {
-    const pixels = this.host.sourcePixels();
+    const pixels = this.sourcePixels();
     if (!pixels) throw new SkyError("The photo is still loading: try again in a moment.");
     await this.base(photo, pixels);
     await this.syncOpen();
@@ -318,7 +386,7 @@ export class SkyController {
   ownStrokes(bag: Bag): MaskStroke[] {
     const id = this.host.openPhotoId();
     const photo = id ? this.host.photo(id) : undefined;
-    return photo ? strokesOf(bag, photo) : [];
+    return photo ? this.strokesOf(bag, photo) : [];
   }
 
   /** The open photo's mask as drawn (strokes laid over), once known. */
@@ -349,8 +417,11 @@ export class SkyController {
   /** Writes the open photo's strokes; ends the undo step when `commit` is given. */
   async paint(strokes: MaskStroke[], commit?: string): Promise<void> {
     const photo = this.openPhoto();
-    const src = sourceHashOf(photo);
-    const own = strokes.filter((s) => s.src === undefined || s.src === src).map((s) => (s.src === undefined ? { ...s, src } : s));
+    const src = this.markOf(photo);
+    // Without a mask, what the photo kept may not be read yet, and its strokes
+    // from before its file changed can't be told from pasted ones.
+    const known = this.openMask() !== null;
+    const own = strokes.flatMap((s) => (this.owns(photo, s) ? [{ ...s, src }] : known ? [] : [s]));
     this.host.setBag({ [PARAM.strokes]: own.length > 0 ? own : undefined });
     await this.syncOpen();
     if (commit) {

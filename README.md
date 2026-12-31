@@ -34,6 +34,7 @@ The sky and water are found on your computer, by a small model that runs on the 
 
 - Sky Replacement works in linear light, early in the scene-linear phase, so the tone mapping, the colour tools and Lens Blur all treat the new sky as part of the photo. Export matches what you see.
 - Your sky library lives on this computer. A photo given a sky here shows its own sky on another computer until you add the same image there. Paste Settings carries the sky and its settings to other photos; each photo's sky is found when you open it, and until then exporting that photo stops with a note saying so. Brush strokes stay with the photo they were painted on: pasted onto another photo, they are left out there.
+- When you save a photo's file again in another app, its sky is found again the next time it is open in Develop, and your sky, settings and brush strokes stay. On Safelight before 3.3.1, a file saved again at exactly the same size isn't noticed.
 - Removing a sky from the library leaves the photos that used it showing their own sky.
 - The sky photo is read as sRGB and placed at its own brightness. Use Sky exposure to match it to the scene.
 - At Amount 0, Sky Replacement costs nothing: the renderer leaves it out.

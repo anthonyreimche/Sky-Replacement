@@ -8,7 +8,7 @@ import { NO_MASK_YET, SkyController, missingSky, sourceHashOf, sourceKeyOf, type
 import { SkyLibrary, type SkyCodec } from "../src/library/library";
 import { MARKER } from "../src/library/texture";
 import { PARAM, START_AMOUNT } from "../src/params";
-import { MASK_DATA_KEY, MASK_PRESENT_ALPHA, encodeMask, type SkyMask } from "../src/seg/mask";
+import { MASK_DATA_KEY, MASK_PRESENT_ALPHA, encodeMask, hash32, type SkyMask } from "../src/seg/mask";
 import { MODEL } from "../src/seg/model-file";
 import { memoryStore, modelStore } from "../src/seg/store";
 import type { StageTextureData } from "../src/safelight";
@@ -36,8 +36,13 @@ const codec: SkyCodec = {
   pixels: async () => ({ data: new Uint8ClampedArray([255, 128, 0, 255, 255, 128, 0, 255]), width: 2, height: 1 }),
 };
 
+/** The open photo's pixels as Safelight answers them: the same object until others arrive. */
+const pixels = () => ({ data: new Uint8ClampedArray(4 * 8 * 4).fill(128), width: 8, height: 4 });
+
 function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: Record<string, Uint8Array>; saved?: Record<string, Record<string, unknown>> } = {}) {
   let bag: Record<string, unknown> = { ...opts.openBag };
+  let source = pixels();
+  const records = { ...photos };
   const commits: string[] = [];
   const details: (string | undefined)[] = [];
   const textures = new Map<string, StageTextureData | null>();
@@ -45,7 +50,7 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
   const estimate = vi.fn(async () => sceneMask());
   const kept = { ...opts.kept };
   const host: ControllerHost = {
-    photo: (id) => photos[id],
+    photo: (id) => records[id],
     openPhotoId: () => OPEN,
     openBag: () => bag,
     setBag: (patch) => {
@@ -56,10 +61,13 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
       commits.push(label);
       details.push(detail);
     },
-    sourcePixels: () => ({ data: new Uint8ClampedArray(4 * 8 * 4).fill(128), width: 8, height: 4 }),
+    sourcePixels: () => source,
     savedBag: async (id) => opts.saved?.[id] ?? null,
     photoData: async (key, id) => (key === MASK_DATA_KEY ? (kept[id] ?? null) : null),
-    putOpenPhotoData: (key, data) => void put.push({ key, data }),
+    putOpenPhotoData: (key, data) => {
+      put.push({ key, data });
+      kept[OPEN] = data;
+    },
     setMaskTexture: (id, data) => void textures.set(id, data),
     maskInputKey: async () => "input-1",
     // A frame whose top half (the sky) is (0.5, 0.5, 0.5) and the rest dark.
@@ -73,8 +81,24 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
   const models = modelStore(memoryStore());
   if (opts.model !== false) void models.putModel(MODEL.sha256, new ArrayBuffer(1));
   const library = new SkyLibrary(memoryStore(), codec);
-  const controller = new SkyController(host, models, library, () => ({ estimate, dispose: () => undefined }));
-  return { controller, host, library, commits, details, textures, put, estimate, bag: () => bag };
+  const start = () => new SkyController(host, models, library, () => ({ estimate, dispose: () => undefined }));
+  return {
+    controller: start(),
+    /** The extension started again: nothing held in memory. */
+    start,
+    host,
+    library,
+    commits,
+    details,
+    textures,
+    put,
+    estimate,
+    kept,
+    bag: () => bag,
+    change: (id: string, over: Partial<PhotoRecord>) => void (records[id] = { ...records[id], ...over }),
+    /** The open photo's source arrives. */
+    arrive: () => void (source = pixels()),
+  };
 }
 
 const signal = () => new AbortController().signal;
@@ -213,6 +237,155 @@ describe("strokes belong to the photo they were painted on", () => {
     const mine = { ...stroke, target: "sky" as const, dir: 1 as const };
     await r.controller.paint([foreign, mine], "Sky Replacement: Add sky");
     expect(r.bag()[PARAM.strokes]).toEqual([{ ...mine, src: sourceHashOf(photos[OPEN]) }]);
+  });
+});
+
+describe("a photo whose file was saved again", () => {
+  const SKY = { [PARAM.sky]: "a".repeat(32), [PARAM.amount]: 100 };
+  const SAVED = { fileRevision: "c7028d94d949fde5.mybb2eqc" };
+  /** Takes the water off the bottom row. */
+  const stroke = { target: "water" as const, dir: -1 as const, amount: 1, feather: 0, dabs: [0.5, 0.9, 0.5] };
+  const waterAtStroke = (tex: StageTextureData | null | undefined) => tex?.data[4 * (3 * 8 + 4) + 1];
+  /** Everything 1.1.1 kept of the open photo: its mask, and an edit with a stroke. */
+  const released = (over: Record<string, unknown> = {}) => ({
+    kept: { [OPEN]: encodeMask(sceneMask(), "photo-open|a/1.jpg|10|0") },
+    openBag: { ...SKY, [PARAM.strokes]: [{ ...stroke, src: hash32("photo-open|a/1.jpg|10|0") }], ...over },
+  });
+  const savedAgain = (r: ReturnType<typeof rig>, over: Partial<PhotoRecord> = SAVED) => {
+    r.change(OPEN, over);
+    r.controller.sourceChanged();
+    r.arrive();
+  };
+
+  it("keeps the key and the stroke mark 1.1.1 gave a photo that wasn't", () => {
+    const kept: PhotoRecord = { id: "1ae607cc-477a-407d-816a-f5a5480367b4", relPath: "scene.tif", fileSize: 5121740, rotation: 0 };
+    expect(hash32(sourceKeyOf(kept))).toBe(2090745887);
+    expect(sourceHashOf(kept)).toBe(2090745887);
+    expect(sourceKeyOf({ ...kept, fileRevision: "c7028d94d949fde5" })).toBe(sourceKeyOf(kept));
+  });
+
+  it("draws an edit saved by 1.1.1 as it was, keeping nothing anew", async () => {
+    const r = rig(released());
+    await r.controller.syncOpen();
+    expect(r.estimate).not.toHaveBeenCalled();
+    expect(r.put).toEqual([]);
+    expect(waterAtStroke(r.textures.get(OPEN))).toBe(0);
+  });
+
+  it("has its sky found again at the same size, with its strokes", async () => {
+    const r = rig(released());
+    await r.controller.syncOpen();
+    savedAgain(r);
+    await r.controller.syncOpen();
+    expect(r.estimate).toHaveBeenCalledTimes(1);
+    expect(r.put).toHaveLength(1);
+    expect(waterAtStroke(r.textures.get(OPEN))).toBe(0);
+    expect(r.controller.ownStrokes(r.bag())).toHaveLength(1);
+  });
+
+  it("keeps the strokes at another size, once started again too, and through a second save", async () => {
+    const r = rig(released());
+    await r.controller.syncOpen();
+    savedAgain(r, { ...SAVED, fileSize: 12 });
+    await r.controller.syncOpen();
+    expect(waterAtStroke(r.textures.get(OPEN))).toBe(0);
+    await r.controller.paint([...r.controller.ownStrokes(r.bag()), { ...stroke, target: "sky", dir: 1 }], "Add sky");
+    expect(r.bag()[PARAM.strokes]).toHaveLength(2);
+
+    const again = r.start();
+    await again.syncOpen();
+    expect(r.estimate).toHaveBeenCalledTimes(1);
+    expect(again.ownStrokes(r.bag())).toHaveLength(2);
+
+    r.change(OPEN, { fileSize: 14, fileRevision: "05bc46639c409371.mybb2exm" });
+    again.sourceChanged();
+    r.arrive();
+    await again.syncOpen();
+    expect(r.estimate).toHaveBeenCalledTimes(2);
+    expect(again.ownStrokes(r.bag())).toHaveLength(2);
+  });
+
+  it("keeps strokes painted on a sky first found after the file changed", async () => {
+    const r = rig({ openBag: SKY });
+    r.change(OPEN, SAVED);
+    await r.controller.syncOpen();
+    await r.controller.paint([stroke], "Remove water");
+    savedAgain(r, { fileSize: 14, fileRevision: "05bc46639c409371.mybb2exm" });
+    await r.controller.syncOpen();
+    expect(r.controller.ownStrokes(r.bag())).toHaveLength(1);
+  });
+
+  it("still leaves out strokes pasted from another photo", async () => {
+    const r = rig(released({ [PARAM.strokes]: [{ ...stroke, src: sourceHashOf(photos[OTHER]) }] }));
+    savedAgain(r, { ...SAVED, fileSize: 12 });
+    await r.controller.syncOpen();
+    expect(waterAtStroke(r.textures.get(OPEN))).toBe(255);
+    expect(r.controller.ownStrokes(r.bag())).toEqual([]);
+  });
+
+  it("leaves out strokes painted before the photo was turned, as before", async () => {
+    const r = rig(released());
+    savedAgain(r, { ...SAVED, rotation: 180 });
+    await r.controller.syncOpen();
+    expect(r.controller.ownStrokes(r.bag())).toEqual([]);
+  });
+
+  it("drops no stroke painted before its sky is found again", async () => {
+    const r = rig({ ...released(), model: false });
+    savedAgain(r, { ...SAVED, fileSize: 12 });
+    await r.controller.syncOpen();
+    expect(r.controller.openMask()).toBeNull();
+    const [before] = r.bag()[PARAM.strokes] as unknown[];
+    await r.controller.paint([before as typeof stroke, stroke], "Remove water");
+    expect(r.bag()[PARAM.strokes]).toHaveLength(2);
+  });
+
+  it("waits for the new pixels: neither the old mask nor one found in the old pixels is drawn", async () => {
+    const r = rig(released());
+    await r.controller.syncOpen();
+    r.change(OPEN, SAVED);
+    r.controller.sourceChanged();
+    await r.controller.syncOpen();
+    expect(r.estimate).not.toHaveBeenCalled();
+    expect(r.textures.get(OPEN)).toBeNull();
+    await expect(r.controller.provideMask(OPEN, signal())).rejects.toThrow(NO_MASK_YET);
+    await expect(r.controller.detectOpen()).rejects.toThrow(/still loading/);
+    r.arrive();
+    await r.controller.syncOpen();
+    expect(r.estimate).toHaveBeenCalledTimes(1);
+    expect(r.textures.get(OPEN)).toBeTruthy();
+  });
+
+  it("shows a kept mask before the photo's pixels arrive", async () => {
+    const r = rig(released());
+    r.controller.sourceChanged();
+    await r.controller.syncOpen();
+    expect(r.textures.get(OPEN)).toBeTruthy();
+  });
+
+  it("is found again though its old mask was asked for at the same moment", async () => {
+    const r = rig(released());
+    savedAgain(r);
+    const asked = r.controller.provideMask(OPEN, signal()).catch(() => null);
+    await Promise.all([asked, r.controller.syncOpen()]);
+    expect(r.controller.openMask()).not.toBeNull();
+  });
+
+  it("has a frame measured meanwhile wait for its sky", async () => {
+    const r = rig(released());
+    savedAgain(r);
+    const syncing = r.controller.syncOpen();
+    const asked = r.controller.provideMask(OPEN, signal());
+    await expect(asked).resolves.toBeTruthy();
+    await syncing;
+    expect(r.estimate).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't drawn with its old mask while closed", async () => {
+    const r = rig({ kept: { [OTHER]: encodeMask(sceneMask(), sourceKeyOf(photos[OTHER])) }, saved: { [OTHER]: SKY } });
+    await expect(r.controller.provideMask(OTHER, signal())).resolves.toBeTruthy();
+    r.change(OTHER, SAVED);
+    await expect(r.controller.provideMask(OTHER, signal())).rejects.toThrow(NO_MASK_YET);
   });
 });
 

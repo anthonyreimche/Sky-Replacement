@@ -8,7 +8,7 @@
 // (controller.ts) and the Develop panel.
 
 import { attach, checkModel, detach, setShowMask, setTool } from "./actions";
-import { SkyController, type ControllerHost } from "./controller";
+import { SkyController, contentsChange, type ControllerHost, type PhotoRecord } from "./controller";
 import { windowCodec } from "./library/codec";
 import { SkyLibrary, type SkyRecord } from "./library/library";
 import { SkyError, say } from "./message";
@@ -70,6 +70,15 @@ function stores(): { models: KeyValueStore<ArrayBuffer>; skies: KeyValueStore<Sk
   return { models: indexedDbStore(MODELS), skies: indexedDbStore(SKIES) };
 }
 
+/** The photos of `photos` whose file came to hold something else since `before`,
+ *  the catalogue as it was just now. */
+function savedAgain(photos: readonly PhotoRecord[], before: readonly PhotoRecord[]): PhotoRecord[] {
+  return photos.filter((p, i) => {
+    const was = before[i];
+    return p !== was && p.id === was?.id && contentsChange(p) !== contentsChange(was);
+  });
+}
+
 function reset(): void {
   const dev = api.stores.useDevelopStore.getState();
   dev.setDynParams(clearedPatch());
@@ -99,19 +108,38 @@ export function activate(host: SafelightAPI): void {
   const c = running;
   const sync = () => void c.syncOpen();
   const values = () => void c.refreshValues();
+  // Core holds the masks it was given for photos until let go of.
+  const forget = (id: string) => host.dropStageTextureVariants(STAGE_ID, MASK_TEXTURE, id);
+  const openId = () => host.stores.useDevelopStore.getState().photoId;
   const committed = (s: DevelopState, prev: DevelopState) => s.history !== prev.history || s.historyIndex !== prev.historyIndex;
   stopWatching = [
     host.stores.useDevelopStore.subscribe((s, prev) => {
-      if (s.photoId !== prev.photoId) return values();
+      if (s.photoId !== prev.photoId) {
+        c.sourceChanged();
+        return values();
+      }
       if (s.paramBag[PARAM.strokes] !== prev.paramBag[PARAM.strokes] || s.paramBag[PARAM.sky] !== prev.paramBag[PARAM.sky]) sync();
       if (committed(s, prev)) values();
     }),
-    host.develop.onSourcePixels(values),
-    // Core holds what it was given for a photo until let go of: a photo whose
-    // edit changed outside Develop (Paste Settings, Sync) is asked for again.
+    host.develop.onSourcePixels(() => {
+      sync();
+      values();
+    }),
+    // A photo whose edit changed outside Develop (Paste Settings, Sync) is
+    // asked for again.
     host.events.onBroadcast((m) => {
       const id = m.type === "edit-update" ? m.payload.photoId : null;
-      if (id && id !== host.stores.useDevelopStore.getState().photoId) host.dropStageTextureVariants(STAGE_ID, MASK_TEXTURE, id);
+      if (id && id !== openId()) forget(id);
+    }),
+    host.stores.useCatalogStore.subscribe((s, prev) => {
+      if (s.photos === prev.photos) return;
+      for (const { id } of savedAgain(s.photos, prev.photos)) {
+        if (id !== openId()) forget(id);
+        else {
+          c.sourceChanged();
+          sync();
+        }
+      }
     }),
     // A sky removed from the library (or added again) is read anew.
     library.onChange(() => host.dropStageTextureVariants(STAGE_ID, SKY_TEXTURE)),

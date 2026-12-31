@@ -235,9 +235,10 @@ export function refineMask(raw: { sky: Float32Array; water: Float32Array }, pixe
 // Kept with the photo (api.develop.putPhotoData), so reopening or exporting
 // it needs no second detection. Layout, little-endian: "SKM2", width and
 // height (u16 each), a hash of the source it was made from (u32: a rotated or
-// replaced file reads as no mask), a reserved u32, then the sky and the water
-// as u8 planes, rows from the top. 1.0.0 kept "SKM1", found without tiles:
-// it reads as no mask, so the photo's sky is found again, better.
+// replaced file reads as no mask), the mark of the photo's strokes where that
+// is another (u32, else 0), then the sky and the water as u8 planes, rows from
+// the top. 1.0.0 kept "SKM1", found without tiles: it reads as no mask, so the
+// photo's sky is found again, better.
 
 export const MASK_DATA_KEY = "sky-mask";
 const MAGIC = 0x324d4b53;
@@ -255,7 +256,7 @@ export function hash32(text: string): number {
 
 const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
 
-export function encodeMask(mask: SkyMask, sourceKey: string): Uint8Array {
+export function encodeMask(mask: SkyMask, sourceKey: string, strokeMark = hash32(sourceKey)): Uint8Array {
   const n = mask.width * mask.height;
   const bytes = new Uint8Array(HEADER + 2 * n);
   const view = new DataView(bytes.buffer);
@@ -263,11 +264,20 @@ export function encodeMask(mask: SkyMask, sourceKey: string): Uint8Array {
   view.setUint16(4, mask.width, true);
   view.setUint16(6, mask.height, true);
   view.setUint32(8, hash32(sourceKey), true);
+  view.setUint32(12, strokeMark === hash32(sourceKey) ? 0 : strokeMark, true);
   for (let i = 0; i < n; i++) {
     bytes[HEADER + i] = byte(mask.sky[i]);
     bytes[HEADER + n + i] = byte(mask.water[i]);
   }
   return bytes;
+}
+
+/** What the mask kept in `bytes` was made from, and the mark of its photo's
+ *  strokes where that is another (else 0); null when it isn't one. */
+export function keptHashes(bytes: Uint8Array | null): { source: number; strokes: number } | null {
+  if (!bytes || bytes.byteLength < HEADER) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return view.getUint32(0, true) === MAGIC ? { source: view.getUint32(8, true), strokes: view.getUint32(12, true) } : null;
 }
 
 /** The mask kept in `bytes`, or null when it isn't one, or was made from

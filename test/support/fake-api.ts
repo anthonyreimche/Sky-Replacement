@@ -8,7 +8,8 @@
 // keep the props that matter to a test (title, active, disabled).
 
 import * as React from "react";
-import { create } from "zustand";
+import { create, type StoreApi } from "zustand";
+import type { PhotoRecord } from "../../src/controller";
 import type {
   BroadcastMessage,
   CanvasTool,
@@ -24,6 +25,7 @@ import type {
 type Provide = (variant: string, signal: AbortSignal) => Promise<StageTextureData | null>;
 
 export const PHOTO_ID = "0b9c4e1e-1111-4222-8333-944455556666";
+export const OTHER_ID = "7d1f0000-1111-4222-8333-944455556666";
 
 /** The official brush's defaults as the fake hands them out. */
 export const BRUSH_DEFAULTS = Object.freeze({ size: 0.08, feather: 0.5, opacity: 1, flow: 1 });
@@ -65,6 +67,7 @@ export interface Rig {
   textures: Map<string, StageTextureData>;
   /** Provided variants let go of, as "{stageId}.{key}#{variant}". */
   dropped: string[];
+  catalog: StoreApi<{ photos: PhotoRecord[] }>;
   /** Sends a message as another part of the app broadcasts it. */
   broadcast(message: BroadcastMessage): void;
   /** Mask component kinds registered, by name. */
@@ -131,7 +134,12 @@ export function fakeApi(
       set((s) => ({ history: [...s.history, label], historyIndex: s.history.length }));
     },
   }));
-  const catalog = create(() => ({ photos: [{ id: PHOTO_ID, relPath: "a/IMG_1.CR2", fileSize: 1000, rotation: 0 }] }));
+  const catalog = create<{ photos: PhotoRecord[] }>()(() => ({
+    photos: [
+      { id: PHOTO_ID, relPath: "a/IMG_1.CR2", fileSize: 1000, rotation: 0 },
+      { id: OTHER_ID, relPath: "a/IMG_2.CR2", fileSize: 1000, rotation: 0 },
+    ],
+  }));
   const canvas = create<{ held: CanvasTool | null; view: Record<string, unknown> | null }>()(() => ({ held: null, view: null }));
   const sliderProps = new Map<number, SliderProps>();
   let cursorSeen: BrushCursorSeen | null = null;
@@ -280,6 +288,7 @@ export function fakeApi(
     commits,
     textures,
     dropped,
+    catalog,
     maskKinds,
     refreshed,
     broadcast: (m) => {

@@ -151,6 +151,17 @@ photo's edges by a grey guided filter (r 6, eps 4e-4).
   `title` on Slider and Toggle) rather than through a wrapping element. Needs
   Safelight 3.2.9.
 
+## 1.1.2
+
+- A photo's mask is keyed by its `fileRevision` too (Safelight 3.3.1), so a file
+  saved again at the same size has its sky found again. A photo whose file never
+  changed keeps the key, and the kept mask, it had.
+- Strokes are marked without the revision, so they stay on the photo. Where the
+  file's size changed, its new mask keeps the mark its strokes had before.
+- The sky is found only in pixels that arrived after the photo opened or its
+  file changed. A frame that measures or exports the open photo waits for a
+  detection under way.
+
 ## Later
 
 - A larger guide (2048 px from the "mask" capture) for finer edges.
