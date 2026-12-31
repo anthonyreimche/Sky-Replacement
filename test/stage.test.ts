@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { HELPERS, PASS_GLSL, PASS_HELPERS, RIPPLE_TAPS, inlineGlsl } from "../src/glsl";
-import { COMPUTED_KEYS, DEFAULTS, MASK_TEXTURE, SKY_TEXTURE, STAGE_ID, STROKES_KEY, SLIDER_KEYS } from "../src/params";
+import { COMPUTED_KEYS, DEFAULTS, FOUND_KEY, MASK_TEXTURE, SKY_TEXTURE, STAGE_ID, STROKES_KEY, SLIDER_KEYS } from "../src/params";
 import { resultSampler, skyStage } from "../src/stage";
 import { fetchBudget, inlineFetches } from "./support/fetch-budget";
 
@@ -21,9 +21,9 @@ describe("the stage", () => {
   });
 
   it("declares every slider, the computed values and the view", () => {
-    expect(stage.uniforms.map((u) => u.key)).toEqual([...SLIDER_KEYS, ...COMPUTED_KEYS, "view"]);
+    expect(stage.uniforms.map((u) => u.key)).toEqual([...SLIDER_KEYS, ...COMPUTED_KEYS, FOUND_KEY, "view"]);
     for (const key of SLIDER_KEYS) expect(stage.uniforms.find((u) => u.key === key)?.default).toBe(DEFAULTS[key]);
-    for (const key of COMPUTED_KEYS) expect(stage.uniforms.find((u) => u.key === key)?.computed).toBe(true);
+    for (const key of [...COMPUTED_KEYS, FOUND_KEY]) expect(stage.uniforms.find((u) => u.key === key)?.computed).toBe(true);
   });
 
   it("takes the mask per photo and the sky by the variant its bag names, and carries both in presets and copies", () => {

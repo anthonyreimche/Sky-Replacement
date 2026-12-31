@@ -162,6 +162,13 @@ photo's edges by a grey guided filter (r 6, eps 4e-4).
   file changed. A frame that measures or exports the open photo waits for a
   detection under way.
 
+## 1.1.3
+
+- A frame that draws the open photo (its grid preview, an export) waits for the
+  pixels of a file saved again, rather than being refused.
+- `found`, a computed value, names the contents the sky was found in. Storing it
+  has core draw the grid preview that was refused while the sky was unknown.
+
 ## Later
 
 - A larger guide (2048 px from the "mask" capture) for finer edges.

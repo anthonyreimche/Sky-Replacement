@@ -6,7 +6,7 @@
 // is left out while Amount and Show mask are off.
 
 import { HELPERS, PASS_GLSL, PASS_HELPERS, inlineGlsl } from "./glsl";
-import { DEFAULTS, FULL_NAMES, MASK_TEXTURE, RANGES, SKY_TEXTURE, STAGE_ID, STROKES_KEY, type SliderKey } from "./params";
+import { DEFAULTS, FOUND_KEY, FULL_NAMES, MASK_TEXTURE, RANGES, SKY_TEXTURE, STAGE_ID, STROKES_KEY, type SliderKey } from "./params";
 import type { ProcessingStageContribution, UniformDeclaration } from "./safelight";
 
 /** The host's name for a stage's prepass result sampler: `u_` and the first
@@ -34,6 +34,7 @@ const UNIFORMS: UniformDeclaration[] = [
   GEO,
   computed("oldSky", "Photo's sky colour"),
   computed("newSky", "New sky colour"),
+  { key: FOUND_KEY, glslType: "float", default: 0, computed: true },
   { key: "view", glslType: "float", default: 0 },
 ];
 

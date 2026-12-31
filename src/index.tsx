@@ -34,6 +34,7 @@ export function hostFor(host: SafelightAPI): ControllerHost {
   return {
     photo: (id) => host.stores.useCatalogStore.getState().photos.find((p) => p.id === id),
     openPhotoId: () => dev().photoId,
+    inDevelop: () => host.stores.useUIStore.getState().activeModule === "develop",
     openBag: () => dev().paramBag,
     setBag: (patch) => dev().setDynParams(patch),
     commit: (label, detail) => dev().commitEdit(label, { detail }),
@@ -141,6 +142,8 @@ export function activate(host: SafelightAPI): void {
         }
       }
     }),
+    // A frame waiting for the open photo's pixels waits no longer once Develop is left.
+    host.stores.useUIStore.subscribe((s, prev) => s.activeModule !== prev.activeModule && sync()),
     // A sky removed from the library (or added again) is read anew.
     library.onChange(() => host.dropStageTextureVariants(STAGE_ID, SKY_TEXTURE)),
     c.onError((error) => ui().setState({ error: say(error, api.i18n.t) })),

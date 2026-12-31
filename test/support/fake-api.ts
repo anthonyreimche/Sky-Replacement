@@ -134,6 +134,7 @@ export function fakeApi(
       set((s) => ({ history: [...s.history, label], historyIndex: s.history.length }));
     },
   }));
+  const ui = create<{ activeModule: string }>()(() => ({ activeModule: "develop" }));
   const catalog = create<{ photos: PhotoRecord[] }>()(() => ({
     photos: [
       { id: PHOTO_ID, relPath: "a/IMG_1.CR2", fileSize: 1000, rotation: 0 },
@@ -272,7 +273,7 @@ export function fakeApi(
         return { x: (clientX - r.left) / zoom, y: (clientY - r.top) / zoom };
       },
     },
-    stores: { useDevelopStore: develop, useCatalogStore: catalog, create },
+    stores: { useDevelopStore: develop, useCatalogStore: catalog, useUIStore: ui, create },
     catalog: { getEditState: async () => null },
   };
 

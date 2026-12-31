@@ -30,6 +30,12 @@ export type SliderKey = (typeof SLIDER_KEYS)[number];
 export const COMPUTED_KEYS = ["geo", "oldSky", "newSky"] as const;
 export type ComputedKey = (typeof COMPUTED_KEYS)[number];
 
+/** The contents of a file saved again that the photo's sky was found in, as a
+ *  number; absent for a file as it was imported. No shader reads it: core draws
+ *  an edited photo's grid preview again when a computed value changes, and the
+ *  others may come out the same. */
+export const FOUND_KEY = "found";
+
 /** The per-photo mask texture: one variant per photo, named by its id. */
 export const MASK_TEXTURE = "mask";
 /** The sky texture: its variant is the sky's library id, named by the bag. */
@@ -42,6 +48,7 @@ export const qualified = (key: string): string => `${STAGE_ID}.${key}`;
 export const PARAM = {
   ...(Object.fromEntries(SLIDER_KEYS.map((k) => [k, qualified(k)])) as Record<SliderKey, string>),
   ...(Object.fromEntries(COMPUTED_KEYS.map((k) => [k, qualified(k)])) as Record<ComputedKey, string>),
+  [FOUND_KEY]: qualified(FOUND_KEY),
   view: qualified("view"),
   sky: qualified(SKY_TEXTURE),
   strokes: qualified(STROKES_KEY),

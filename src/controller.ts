@@ -11,7 +11,9 @@
 //
 // The computed values (geo, oldSky, newSky) are worked out for the open
 // photo after each commit (refreshValues) and stored without counting as an
-// edit, so exports and thumbnails draw them as Develop did.
+// edit, so exports and thumbnails draw them as Develop did. With them goes which
+// contents of a file saved again the sky was found in (PARAM.found), so the grid
+// preview, refused until then, is drawn.
 
 import { horizonOf, waterlineOf } from "./placement";
 import type { Rgba, SkyLibrary } from "./library/library";
@@ -33,6 +35,8 @@ export type PhotoRecord = Pick<CatalogPhoto, "id" | "copyOf" | "relPath" | "file
 export interface ControllerHost {
   photo(id: string): PhotoRecord | undefined;
   openPhotoId(): string | null;
+  /** Whether Develop is on screen: only then do the open photo's pixels arrive. */
+  inDevelop(): boolean;
   openBag(): Bag;
   setBag(patch: Record<string, unknown>): void;
   commit(label: string, detail?: string): Promise<void>;
@@ -71,6 +75,12 @@ export function sourceKeyOf(photo: PhotoRecord): string {
 /** What a stroke is marked with: the photo it was painted on, whatever was
  *  saved over its file since. */
 export const sourceHashOf = (photo: PhotoRecord): number => hash32(placeOf(photo));
+
+/** What PARAM.found names `photo`'s contents by: 24 bits, which a float holds. */
+function foundIn(photo: PhotoRecord): number | undefined {
+  const change = contentsChange(photo);
+  return change === undefined ? undefined : hash32(change) >>> 8;
+}
 
 const TURNS = [0, 90, 180, 270];
 
@@ -130,6 +140,8 @@ export class SkyController {
   private version = 0;
   private syncing: Promise<void> | null = null;
   private syncAgain = false;
+  /** Called at the next sync, for the frames waiting for the open photo's pixels. */
+  private waiting: (() => void)[] = [];
   private valuing: Promise<void> | null = null;
   private valueAgain = false;
 
@@ -267,7 +279,7 @@ export class SkyController {
     if (open && !this.shownFor(photo)) await this.syncing;
     const shown = open ? this.shownFor(photo) : null;
     if (shown) return maskTexture(shown, this.version);
-    const base = await this.base(photo, null);
+    const base = await (open && this.wantsSky(bag) ? this.openBase(photo, signal) : this.base(photo, null));
     if (signal.aborted) return null;
     if (!base) {
       // A sky pasted onto a photo whose own sky isn't found is refused, never
@@ -277,6 +289,23 @@ export class SkyController {
     }
     return maskTexture(applyStrokes(base, this.strokesOf(bag, photo)), 1);
   };
+
+  /** The mask of an open photo given a sky, for a frame of core's: it waits for
+   *  the photo's pixels where they are still to come, rather than be refused. */
+  private async openBase(photo: PhotoRecord, signal: AbortSignal): Promise<SkyMask | null> {
+    for (;;) {
+      const now = this.host.photo(photo.id) ?? photo;
+      const awaited = (await this.hasModel()) && this.host.openPhotoId() === photo.id && this.host.inDevelop();
+      const pixels = awaited ? this.sourcePixels() : null;
+      const base = await this.base(now, pixels);
+      if (base || pixels || !awaited || signal.aborted) return base;
+      if (this.sourcePixels()) continue;
+      await new Promise<void>((resolve) => {
+        this.waiting.push(resolve);
+        signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    }
+  }
 
   private skyAt(id: string, maxEdge?: number): Promise<Rgba | null> {
     const key = `${id}|${maxEdge ?? "full"}`;
@@ -325,6 +354,7 @@ export class SkyController {
   }
 
   private async syncOnce(): Promise<void> {
+    for (const go of this.waiting.splice(0)) go();
     const id = this.host.openPhotoId();
     const photo = id ? this.host.photo(id) : undefined;
     if (!photo || !this.shownFor(photo)) this.clearShown();
@@ -463,8 +493,9 @@ export class SkyController {
 
   private async valuesOnce(): Promise<void> {
     const photoId = this.host.openPhotoId();
+    const photo = photoId ? this.host.photo(photoId) : undefined;
     const mask = this.openMask();
-    if (!photoId || !mask) return;
+    if (!photoId || !photo || !mask) return;
     const bag = this.host.openBag();
     const horizon = horizonOf(mask);
     const aspect = mask.width / mask.height;
@@ -488,6 +519,7 @@ export class SkyController {
     put("geo", geo);
     put("oldSky", oldSky);
     put("newSky", newSky);
+    if (now[PARAM.found] !== foundIn(photo)) patch[PARAM.found] = foundIn(photo);
     if (Object.keys(patch).length === 0) return;
     this.host.setBag(patch);
     await this.host.commit("Sky Replacement: sky colours");
@@ -502,6 +534,7 @@ export class SkyController {
     this.bases.clear();
     this.skyPixels.clear();
     this.capture = null;
+    this.waiting = [];
     this.shown = null;
   }
 }

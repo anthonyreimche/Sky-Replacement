@@ -42,6 +42,8 @@ const pixels = () => ({ data: new Uint8ClampedArray(4 * 8 * 4).fill(128), width:
 function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: Record<string, Uint8Array>; saved?: Record<string, Record<string, unknown>> } = {}) {
   let bag: Record<string, unknown> = { ...opts.openBag };
   let source = pixels();
+  let open: string | null = OPEN;
+  let inDevelop = true;
   const records = { ...photos };
   const commits: string[] = [];
   const details: (string | undefined)[] = [];
@@ -51,7 +53,8 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
   const kept = { ...opts.kept };
   const host: ControllerHost = {
     photo: (id) => records[id],
-    openPhotoId: () => OPEN,
+    openPhotoId: () => open,
+    inDevelop: () => inDevelop,
     openBag: () => bag,
     setBag: (patch) => {
       bag = { ...bag, ...patch };
@@ -98,6 +101,8 @@ function rig(opts: { model?: boolean; openBag?: Record<string, unknown>; kept?: 
     change: (id: string, over: Partial<PhotoRecord>) => void (records[id] = { ...records[id], ...over }),
     /** The open photo's source arrives. */
     arrive: () => void (source = pixels()),
+    open: (id: string | null) => void (open = id),
+    leaveDevelop: () => void (inDevelop = false),
   };
 }
 
@@ -348,7 +353,6 @@ describe("a photo whose file was saved again", () => {
     await r.controller.syncOpen();
     expect(r.estimate).not.toHaveBeenCalled();
     expect(r.textures.get(OPEN)).toBeNull();
-    await expect(r.controller.provideMask(OPEN, signal())).rejects.toThrow(NO_MASK_YET);
     await expect(r.controller.detectOpen()).rejects.toThrow(/still loading/);
     r.arrive();
     await r.controller.syncOpen();
@@ -379,6 +383,62 @@ describe("a photo whose file was saved again", () => {
     await expect(asked).resolves.toBeTruthy();
     await syncing;
     expect(r.estimate).toHaveBeenCalledTimes(1);
+  });
+
+  it("has a frame that asks for its mask meanwhile (its grid preview, an export) wait for the new one", async () => {
+    const r = rig(released());
+    await r.controller.syncOpen();
+    r.change(OPEN, SAVED);
+    r.controller.sourceChanged();
+    const asked = r.controller.provideMask(OPEN, signal());
+    await r.controller.syncOpen();
+    expect(r.estimate).not.toHaveBeenCalled();
+    r.arrive();
+    void r.controller.syncOpen();
+    expect(waterAtStroke(await asked)).toBe(0);
+    await r.controller.syncOpen();
+    expect(r.estimate).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses such a frame at once where no new pixels are to come: away from Develop, or without the model", async () => {
+    const away = rig(released());
+    away.leaveDevelop();
+    const bare = rig({ ...released(), model: false });
+    for (const r of [away, bare]) {
+      r.change(OPEN, SAVED);
+      r.controller.sourceChanged();
+      await expect(r.controller.provideMask(OPEN, signal())).rejects.toThrow(NO_MASK_YET);
+    }
+  });
+
+  it.each([
+    ["Develop is left", (r: ReturnType<typeof rig>) => r.leaveDevelop()],
+    ["another photo opens", (r: ReturnType<typeof rig>) => (r.open(OTHER), r.host.setBag({ [PARAM.sky]: undefined }), r.arrive())],
+  ])("stops such a frame's wait once %s, finding nothing in another photo's pixels", async (_, leave) => {
+    const r = rig(released());
+    r.change(OPEN, SAVED);
+    r.controller.sourceChanged();
+    const asked = r.controller.provideMask(OPEN, signal());
+    await r.controller.syncOpen();
+    leave(r);
+    void r.controller.syncOpen();
+    await expect(asked).rejects.toThrow(NO_MASK_YET);
+    expect(r.estimate).not.toHaveBeenCalled();
+  });
+
+  it("stores that its sky was found again, once, though its colours came out the same: core then draws its grid preview", async () => {
+    const r = rig(released());
+    await r.controller.refreshValues();
+    expect(r.bag()[PARAM.geo]).toBeDefined();
+    expect(r.bag()[PARAM.found]).toBeUndefined();
+    r.commits.length = 0;
+    savedAgain(r);
+    await r.controller.refreshValues();
+    expect(r.bag()[PARAM.found]).toEqual(expect.any(Number));
+    expect(r.commits).toEqual(["Sky Replacement: sky colours"]);
+    await r.controller.refreshValues();
+    await r.start().refreshValues();
+    expect(r.commits).toHaveLength(1);
   });
 
   it("isn't drawn with its old mask while closed", async () => {
