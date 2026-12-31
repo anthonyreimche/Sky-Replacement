@@ -86,6 +86,10 @@ function reset(): void {
   void dev.commitEdit("Sky Replacement reset", { detail: "Sky, sliders and strokes cleared" });
 }
 
+/** Whether stages can read slPlaceUv, which came in Safelight 3.3.1. Nothing
+ *  names a shader's variables, so this looks for a call that came with it. */
+const tellsPlaces = (api: SafelightAPI): boolean => "registerLibraryGrouping" in api;
+
 export function activate(host: SafelightAPI): void {
   initRuntime(host);
   running?.dispose();
@@ -93,7 +97,7 @@ export function activate(host: SafelightAPI): void {
   const library = new SkyLibrary(kept.skies, windowCodec);
   running = new SkyController(hostFor(host), modelStore(kept.models), library);
   attach(running, SkyOverlay);
-  host.registerProcessingStage(skyStage());
+  host.registerProcessingStage(skyStage(tellsPlaces(host)));
   host.setStageTextureProvider(STAGE_ID, MASK_TEXTURE, worded(running.provideMask));
   host.setStageTextureProvider(STAGE_ID, SKY_TEXTURE, worded(running.provideSky));
   host.registerPanel({

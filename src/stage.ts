@@ -40,7 +40,10 @@ const UNIFORMS: UniformDeclaration[] = [
 
 const PASS_KEYS: SliderKey[] = ["amount", "exposure", "scale", "posX", "posY", "flip", "edge", "feather", "reflection", "ripple"];
 
-export function skyStage(): ProcessingStageContribution {
+/** `places`: whether Safelight tells a stage where a pixel past the photo's
+ *  edge lies (slPlaceUv, 3.3.1). A stage naming it doesn't build on one that
+ *  doesn't. */
+export function skyStage(places: boolean): ProcessingStageContribution {
   return {
     id: STAGE_ID,
     name: "Sky Replacement",
@@ -48,7 +51,7 @@ export function skyStage(): ProcessingStageContribution {
     priority: 20,
     reads: "current",
     space: { encoding: "linear", primaries: "rec709" },
-    glsl: inlineGlsl(resultSampler(STAGE_ID)),
+    glsl: inlineGlsl(resultSampler(STAGE_ID), places),
     helpers: HELPERS,
     uniforms: UNIFORMS,
     textures: [

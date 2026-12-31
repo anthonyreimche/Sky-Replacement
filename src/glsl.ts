@@ -67,6 +67,14 @@ vec3 srSkyAt(vec2 uv, vec4 r, float aspect, float flipV) {
   float tv = clamp((1.0 + sv * (hh - 1.0)) / hh, 1.5 / hh, 1.0 - 0.5 / hh);
   return srLin(textureLod(sky, vec2(su, tv), 0.0).rgb);
 }
+// A place past the photo's sides or top, mirrored back where the sky image
+// ends short of it.
+vec2 srMirror(vec2 uv, vec4 r, float aspect) {
+  float x = uv.x * aspect;
+  if (x < r.x) x = 2.0 * r.x - x;
+  if (x > r.x + r.z) x = 2.0 * (r.x + r.z) - x;
+  return vec2(x / aspect, uv.y < r.y ? 2.0 * r.y - uv.y : uv.y);
+}
 vec3 srRelight(vec3 oldS, vec3 newS, float ev, float rb, float rc, float a) {
   float lo = max(srLuma(oldS), 1e-6);
   float lnRaw = max(srLuma(newS), 1e-6);
@@ -115,10 +123,17 @@ if (geo.w > 0.5 && srUv.y > srWl && srMaskOk() && srSkyOk()) {
 c = srOut;
 `;
 
-/** The inline: `result` names the pass's result sampler (stage.ts). */
-export function inlineGlsl(result: string): string {
+/** The inline: `result` names the pass's result sampler (stage.ts). `places`:
+ *  whether Safelight tells a stage where a pixel past the photo's edge lies.
+ *  Where another extension fills the frame there, the pixel shows a copy from
+ *  elsewhere in the photo: what the copy shows (srcUv) says whether it is sky,
+ *  and where it lies (slPlaceUv) which part of the new sky belongs there. While
+ *  that extension measures what the photo's tools do to its light, every pixel
+ *  lies far outside, and the stage stays out of it. */
+export function inlineGlsl(result: string, places: boolean): string {
+  const at = places ? "srAt" : "srcUv";
   return `
-if (srMaskOk()) {
+if (srMaskOk()${places ? " && slPlaceUv.x > -100.0" : ""}) {
   vec4 srM = textureLod(mask, srcUv, 0.0);
   if (view > 0.5) {
     float srS = srEdge(srM.r, edge, feather);
@@ -126,8 +141,11 @@ if (srMaskOk()) {
     lin = mix(lin, vec3(0.0, 0.8, 0.4), 0.5 * srM.g * (1.0 - srS));
   } else if (amount >= 0.5 && geo.w > 0.5 && srSkyOk()) {
     float srA = amount / 100.0;
-    float srK = srEdge(srM.r, edge, feather) * srFade(srcUv.y, geo.y, horizonBlend) * srA;
-    vec3 srNew = srSkyAt(srcUv, srRect(geo.x, geo.y, scale, posX, posY), geo.x, flip) * exp2(exposure);
+    vec4 srR = srRect(geo.x, geo.y, scale, posX, posY);${places ? `
+    vec2 srAt = srcUv;
+    if (slPlaceUv != srcUv) srAt = srMirror(slPlaceUv, srR, geo.x);` : ""}
+    float srK = srEdge(srM.r, edge, feather) * srFade(${at}.y, geo.y, horizonBlend) * srA;
+    vec3 srNew = srSkyAt(${at}, srR, geo.x, flip) * exp2(exposure);
     vec3 srG = oldSky.w > 0.5 && newSky.w > 0.5
       ? srRelight(oldSky.rgb, newSky.rgb, exposure, relightBrightness, relightColour, srA)
       : vec3(1.0);

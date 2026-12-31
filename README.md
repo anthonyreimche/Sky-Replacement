@@ -37,6 +37,7 @@ The sky and water are found on your computer, by a small model that runs on the 
 - When you save a photo's file again in another app, its sky is found again the next time it is open in Develop, and your sky, settings and brush strokes stay. Until then, its Library preview shows the photo as saved. On Safelight before 3.3.1, a file saved again at exactly the same size isn't noticed.
 - Removing a sky from the library leaves the photos that used it showing their own sky.
 - The sky photo is read as sRGB and placed at its own brightness. Use Sky exposure to match it to the scene.
+- When Fill Edges fills the corners a straighten leaves empty, the new sky carries straight on into them (Safelight 3.3.1 or newer). Where the sky photo ends at the photo's edge, it goes on mirrored; raise Scale if that shows.
 - At Amount 0, Sky Replacement costs nothing: the renderer leaves it out.
 
 ## Languages

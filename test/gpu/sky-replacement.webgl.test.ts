@@ -19,13 +19,15 @@ import { DEFAULTS, MASK_TEXTURE, PARAM, SKY_TEXTURE, STAGE_ID, type Params } fro
 import { maskTexture, type SkyMask } from "@sr/seg/mask";
 import { skyStage } from "@sr/stage";
 import { CURRENT_PROCESS_VERSION } from "@/catalog/process-version";
-import type { StageTextureData } from "@/extensions/types";
+import type { ProcessingStageContribution, StageTextureData } from "@/extensions/types";
 import { OPEN_PROBE, builtinStages, floatImage, identityParams, withRenderer, type Frame } from "@/rendering/webgl/webgl.test-support";
 
 const MASK = `${STAGE_ID}.${MASK_TEXTURE}`;
 const SKY_ID = "5ea0".repeat(8);
 const SKY = `${STAGE_ID}.${SKY_TEXTURE}#${SKY_ID}`;
 const LINEAR = { encoding: "linear", primaries: "rec709" } as const;
+declare const __CORE_PLACES__: boolean;
+const PLACES = __CORE_PLACES__;
 const W = 240;
 const H = 160;
 /** Sky above row 80, land to row 100, water below. */
@@ -89,6 +91,10 @@ interface Run {
   w?: number;
   h?: number;
   withStage?: boolean;
+  /** Geometry stages ahead of it. */
+  geometry?: ProcessingStageContribution[];
+  straighten?: number;
+  places?: boolean;
 }
 
 function render(runs: Record<string, Run>): Record<string, Frame> {
@@ -96,10 +102,10 @@ function render(runs: Record<string, Run>): Record<string, Frame> {
   for (const [name, run] of Object.entries(runs)) {
     const w = run.w ?? W;
     const h = run.h ?? H;
-    const stages = run.withStage === false ? builtinStages() : [...builtinStages(), skyStage()];
+    const stages = [...builtinStages(), ...(run.geometry ?? []), ...(run.withStage === false ? [] : [skyStage(run.places ?? PLACES)])];
     withRenderer({ stages, pipeline: OPEN_PROBE }, (r) => {
       r.setImage(scene(w, h));
-      r.setParams(identityParams({ processVersion: CURRENT_PROCESS_VERSION }));
+      r.setParams(identityParams({ processVersion: CURRENT_PROCESS_VERSION, straighten: run.straighten ?? 0 }));
       r.setStageTextures(run.textures ?? { [MASK]: maskTexture(maskOf(w, h), 1), [SKY]: skyImage() });
       r.setContributedParams(run.bag);
       const t0 = performance.now();
@@ -188,5 +194,63 @@ describe("Sky Replacement on the GPU", () => {
   it("draws a 4096 px frame", () => {
     const big = render({ big: { bag: on, w: 4096, h: 2731, textures: { [MASK]: maskTexture(maskOf(1024, 683), 1), [SKY]: skyImage() } } });
     near(px(big.big, 2048, 200), px(frames.replaced, 120, 20), 3e-3);
+  });
+});
+
+/** The frame reads the photo SHIFT px to its left: its first columns lie past the edge. */
+const SHIFT = 40;
+const shiftStage: ProcessingStageContribution = {
+  id: "test.shift",
+  name: "Shift",
+  phase: "geometry",
+  uniforms: [],
+  glsl: `srcUv.x -= ${(SHIFT / W).toFixed(8)};`,
+};
+/** Fills them with a copy from COPY px further right, or, for `nowhere`, says
+ *  every pixel lies far outside, as a measuring frame does. */
+const COPY = 120;
+const fillStage = (nowhere = false): ProcessingStageContribution => ({
+  id: "test.fill",
+  name: "Fill",
+  phase: "geometry",
+  fillsFrame: true,
+  uniforms: [],
+  glsl: nowhere
+    ? "slFilled = true; srcUv = vUv; slPlaceUv = vec2(-1000.0);"
+    : `slFilled = true; if (srcUv.x < 0.0) srcUv.x += ${(COPY / W).toFixed(8)};`,
+});
+
+describe.skipIf(!PLACES)("past the photo's edge, where another extension fills the frame", () => {
+  const sky = { [MASK]: maskTexture(maskOf(W, H), 1), [SKY]: skyImage(true) };
+  const filled = [shiftStage, fillStage()];
+  const wide = bag({ scale: 200, reflection: 0 });
+  const frames = render({
+    wide: { bag: wide, textures: sky, geometry: filled },
+    tight: { bag: bag({ reflection: 0 }), textures: sky, geometry: filled },
+    measured: { bag: wide, textures: sky, geometry: [fillStage(true)] },
+    without: { bag: {}, withStage: false, geometry: [fillStage(true)] },
+    straightened: { bag: bag({ scale: 130 }), textures: sky, straighten: 8 },
+    released: { bag: bag({ scale: 130 }), textures: sky, straighten: 8, places: false },
+  });
+  const red = (f: Frame, x: number) => px(f, x, 20)[0];
+
+  it("goes on with the new sky where it lies", () => {
+    // The sky's red climbs to the right all the way through the edge, which a
+    // copy of the sky from 120 px on would break.
+    for (let x = 4; x < 100; x += 6) expect(red(frames.wide, x + 6)).toBeGreaterThan(red(frames.wide, x));
+    expect(red(frames.wide, SHIFT) - red(frames.wide, SHIFT - 6)).toBeLessThan(0.05);
+  });
+
+  it("mirrors a sky image that ends at the photo's edge", () => {
+    for (const d of [3, 12, 30]) expect(Math.abs(red(frames.tight, SHIFT + d) - red(frames.tight, SHIFT - 1 - d))).toBeLessThan(0.01);
+    expect(red(frames.tight, SHIFT + 60)).toBeGreaterThan(red(frames.tight, SHIFT + 3) + 0.02);
+  });
+
+  it("leaves the photo alone while the filling extension measures its light", () => {
+    expect(worstDiff(frames.measured, frames.without)).toBeLessThan(2e-6);
+  });
+
+  it("draws every other frame as the stage without places does, bit for bit", () => {
+    expect(worstDiff(frames.straightened, frames.released)).toBe(0);
   });
 });

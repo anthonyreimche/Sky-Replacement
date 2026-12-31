@@ -8,7 +8,7 @@ import { COMPUTED_KEYS, DEFAULTS, FOUND_KEY, MASK_TEXTURE, SKY_TEXTURE, STAGE_ID
 import { resultSampler, skyStage } from "../src/stage";
 import { fetchBudget, inlineFetches } from "./support/fetch-budget";
 
-const stage = skyStage();
+const stage = skyStage(true);
 
 describe("the stage", () => {
   it("works on scene-linear values, on the image as edited up to it, ahead of Lens Blur", () => {
@@ -52,6 +52,12 @@ describe("the stage", () => {
     }
   });
 
+  it("puts the new sky by where a pixel lies, on a Safelight that tells it", () => {
+    expect(stage.glsl).toContain("slPlaceUv");
+    const { glsl, helpers = "" } = skyStage(false);
+    expect(glsl + helpers).not.toContain("slPlaceUv");
+  });
+
   it("names the host's result sampler for the stage", () => {
     expect(resultSampler(STAGE_ID)).toMatch(/^u_[0-9a-z]{1,4}_stageResult$/);
     expect(stage.glsl).toContain(resultSampler(STAGE_ID));
@@ -66,7 +72,7 @@ describe("the GLSL", () => {
   });
 
   it("reads five fetches inline", () => {
-    expect(inlineFetches(inlineGlsl("u_x_stageResult"), HELPERS)).toBe(5);
+    expect(inlineFetches(inlineGlsl("u_x_stageResult", true), HELPERS)).toBe(5);
   });
 
   it("leads the pass helpers with highp ints", () => {
@@ -74,7 +80,7 @@ describe("the GLSL", () => {
   });
 
   it("writes every float constant with a decimal point", () => {
-    const src = [PASS_GLSL, PASS_HELPERS, HELPERS, inlineGlsl("u_x_stageResult")].join("\n");
+    const src = [PASS_GLSL, PASS_HELPERS, HELPERS, inlineGlsl("u_x_stageResult", true)].join("\n");
     expect(src).not.toMatch(/\b(?:float|const float)\s+\w+\s*=\s*-?\d+\s*;/);
     expect(src).not.toMatch(/\d\.\d*e[+-]?\d+(?![\d.])/);
     expect(src).not.toMatch(/NaN|Infinity|undefined/);
