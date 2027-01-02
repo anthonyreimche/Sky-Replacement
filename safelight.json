@@ -1,9 +1,14 @@
 {
   "id": "sky-replacement",
   "name": "Sky Replacement",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "Swap the sky for one from your own library. Sky Replacement finds the sky and any water in the photo, places the new sky on the horizon, carries it into reflections, and relights the rest of the scene toward the new sky's brightness and colour. Fix the edge with Edge, Feather and a brush where the detection is wrong.",
   "icon": "https://cdn.jsdelivr.net/gh/anthonyreimche/Sky-Replacement@main/media/icon-2.jpg",
+  "screenshots": [
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Sky-Replacement@main/media/still.webp",
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Sky-Replacement@main/media/clip-new-sky.webp",
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Sky-Replacement@main/media/panel.webp"
+  ],
   "author": "Anthony Reimche",
   "main": "dist/index.js",
   "license": "GPL-3.0-or-later",

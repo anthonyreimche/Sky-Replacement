@@ -16,6 +16,8 @@ The sky and water are found on your computer, by a small model that runs on the 
    - **Scale**, **Horizontal** and **Vertical**: the sky sits with its bottom on the horizon and covers the frame; Scale enlarges it about the horizon, and the other two move it as far as it reaches past the frame.
    - **Flip**: mirror it left to right.
 
+![One click lays a golden sky over a castle under a plain one, and a second click changes it to a pink evening; the stone takes some of each sky's light.](media/clip-new-sky.webp)
+
 ### The edge
 
 - **Edge** grows or shrinks the sky's outline, and **Feather** softens it.
